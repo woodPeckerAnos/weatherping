@@ -8,6 +8,7 @@ export interface PayloadParseOptions {
   readonly now?: Date;
   readonly trustServerClock?: boolean;
   readonly stepMinutes?: number;
+  readonly allowEmpty?: boolean;
 }
 
 export interface PayloadParseResult {
@@ -110,7 +111,7 @@ export function parseSourcePayload(input: unknown, options: PayloadParseOptions 
   }
 
   const hasValues = Object.keys(normalized.values).length > 0;
-  if (!hasValues && (samples === undefined || samples.length === 0) && raw.alerts === undefined) {
+  if (options.allowEmpty !== true && !hasValues && (samples === undefined || samples.length === 0) && raw.alerts === undefined) {
     throw new TypeError("payload must contain at least one known value, sample, or alert");
   }
   const alerts = parseAlerts(raw.alerts, sourceId);
@@ -130,4 +131,3 @@ export function parseSourcePayload(input: unknown, options: PayloadParseOptions 
     diagnostics
   };
 }
-

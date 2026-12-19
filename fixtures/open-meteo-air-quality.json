@@ -1,0 +1,26 @@
+{
+  "current": {
+    "time": 1780272000,
+    "interval": 3600,
+    "pm10": 31,
+    "pm2_5": 18,
+    "carbon_monoxide": 1100,
+    "nitrogen_dioxide": 20,
+    "sulphur_dioxide": 4,
+    "ozone": 80,
+    "european_aqi": 42,
+    "us_aqi": 55
+  },
+  "hourly": {
+    "time": [1780272000, 1780275600],
+    "pm10": [31, 28],
+    "pm2_5": [18, 16],
+    "carbon_monoxide": [1100, 1000],
+    "nitrogen_dioxide": [20, 18],
+    "sulphur_dioxide": [4, 3],
+    "ozone": [80, 75],
+    "european_aqi": [42, 40],
+    "us_aqi": [55, 50]
+  }
+}
+

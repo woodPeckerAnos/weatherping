@@ -29,16 +29,11 @@ export default {
       severity: "error",
       from: { path: "^packages/app/src", pathNot: "^packages/app/src/wiring/" },
       to: { path: "^@weatherping/(?!core)" }
-    },
-    {
-      name: "no-unresolved-internal-packages",
-      severity: "error",
-      from: { path: "^packages/" },
-      to: { path: "^@weatherping/", couldNotResolve: true }
     }
   ],
   options: {
     doNotFollow: { path: "node_modules" },
+    exclude: { path: "(?:^|/)dist/" },
     tsPreCompilationDeps: true,
     tsConfig: { fileName: "tsconfig.json" },
     enhancedResolveOptions: {

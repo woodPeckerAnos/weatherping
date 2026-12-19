@@ -1,0 +1,40 @@
+{
+  "latitude": 31.2,
+  "longitude": 121.5,
+  "timezone": "UTC",
+  "current": {
+    "time": 1780272000,
+    "interval": 900,
+    "temperature_2m": 21.5,
+    "apparent_temperature": 22,
+    "relative_humidity_2m": 58,
+    "precipitation": 0.9,
+    "weather_code": 61,
+    "surface_pressure": 1005.8,
+    "cloud_cover": 25,
+    "visibility": 7800,
+    "wind_speed_10m": 2,
+    "wind_direction_10m": 180,
+    "wind_gusts_10m": 5.5,
+    "is_day": 1
+  },
+  "hourly": {
+    "time": [1780272000, 1780275600],
+    "temperature_2m": [21.5, 21],
+    "apparent_temperature": [22, 21.4],
+    "relative_humidity_2m": [58, 60],
+    "precipitation": [3.6, 0],
+    "precipitation_probability": [40, 10],
+    "snowfall": [0, 0],
+    "uv_index": [3, 2],
+    "weather_code": [61, 3],
+    "surface_pressure": [1005.8, 1006],
+    "cloud_cover": [25, 80],
+    "visibility": [7800, 9000],
+    "wind_speed_10m": [2, 1.5],
+    "wind_direction_10m": [180, 190],
+    "wind_gusts_10m": [5.5, 4],
+    "is_day": [1, 1]
+  }
+}
+

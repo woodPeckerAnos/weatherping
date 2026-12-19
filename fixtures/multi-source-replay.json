@@ -1,0 +1,12 @@
+{
+  "now": "2026-06-01T00:00:00.000Z",
+  "frames": [
+    { "offsetMinutes": 0, "device": { "is_precipitating": 1 }, "expectedVeto": true },
+    { "offsetMinutes": 1, "device": { "is_precipitating": 0 }, "expectedVeto": true },
+    { "offsetMinutes": 6, "device": { "is_precipitating": 0 }, "expectedVeto": false }
+  ],
+  "forecast": [
+    { "start": "2026-06-01T00:01:00.000Z", "end": "2026-06-01T00:31:00.000Z", "values": { "precipitation_rate": 0 } }
+  ]
+}
+

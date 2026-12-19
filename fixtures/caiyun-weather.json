@@ -1,0 +1,42 @@
+{
+  "status": "ok",
+  "api_version": "2.6",
+  "unit": "metric:v2",
+  "server_time": 1780272000,
+  "location": [31.2, 121.5],
+  "result": {
+    "realtime": {
+      "temperature": 22.4,
+      "apparent_temperature": 23.1,
+      "humidity": 0.58,
+      "cloudrate": 0.25,
+      "skycon": "LIGHT_RAIN",
+      "visibility": 7.8,
+      "pressure": 100583.47,
+      "precipitation": { "local": { "intensity": 3.6 } },
+      "wind": { "speed": 7.2, "direction": 180 },
+      "air_quality": {
+        "pm25": 18, "pm10": 31, "o3": 80, "no2": 20, "so2": 4, "co": 1.1,
+        "aqi": { "chn": 62, "usa": 55 }
+      },
+      "life_index": { "ultraviolet": { "index": 3, "desc": "中等" } }
+    },
+    "minutely": {
+      "precipitation_2h": [3.6, 1.2, 0, 0],
+      "probability": [0.8, 0.4, 0.1, 0],
+      "description": "脱敏分钟级样本"
+    },
+    "alert": {
+      "status": "ok",
+      "adcodes": [{ "adcode": 310000 }],
+      "content": [{
+        "alertId": "desensitized-alert",
+        "code": "0202",
+        "title": "暴雨黄色预警（脱敏）",
+        "description": "样本",
+        "pubtimestamp": 1780271900
+      }]
+    }
+  }
+}
+
