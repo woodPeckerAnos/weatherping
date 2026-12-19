@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weatherping.local/contracts/source-payload.v1.schema.json",
+  "title": "WeatherPing SourcePayload v1",
+  "type": "object",
+  "properties": {
+    "contractVersion": { "const": 1 },
+    "sourceId": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{1,80}$" },
+    "kind": { "enum": ["api", "device"] },
+    "at": { "type": "string", "format": "date-time" },
+    "stepMinutes": { "type": "number", "minimum": 0, "maximum": 1440 },
+    "values": { "$ref": "#/$defs/values" },
+    "samples": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["start", "values"],
+        "properties": {
+          "start": { "type": "string", "format": "date-time" },
+          "end": { "type": "string", "format": "date-time" },
+          "values": { "$ref": "#/$defs/values" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "alerts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type", "level"],
+        "properties": {
+          "id": { "type": "string" },
+          "type": { "type": "string", "minLength": 1 },
+          "level": { "type": "integer", "minimum": 1, "maximum": 4 },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "source": { "type": "string" },
+          "start": { "type": "string", "format": "date-time" },
+          "end": { "type": "string", "format": "date-time" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "observationMeta": {
+      "type": "object",
+      "properties": {
+        "lastWetAt": { "type": "string", "format": "date-time" },
+        "drySince": { "type": "string", "format": "date-time" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "values": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "temperature", "apparent_temperature", "dew_point", "humidity",
+          "precipitation_rate", "precipitation_probability", "precipitation_amount_1h",
+          "snowfall_rate", "is_precipitating", "cloud_cover", "wind_speed", "wind_gust",
+          "wind_direction", "pressure", "visibility", "uv_index", "aqi_cn", "aqi_us",
+          "aqi_eu", "pm2_5", "pm10", "o3", "no2", "so2", "co", "is_day",
+          "weather_code", "alert_level"
+        ]
+      },
+      "additionalProperties": { "type": "number" }
+    }
+  }
+}
+

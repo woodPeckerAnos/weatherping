@@ -1,0 +1,22 @@
+{
+  "name": "@weatherping/server",
+  "version": "1.0.0",
+  "type": "module",
+  "bin": { "weatherping": "dist/cli.js" },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  },
+  "scripts": {
+    "typecheck": "tsc -b --pretty false",
+    "test": "tsx --test src/*.test.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.3",
+    "@weatherping/app": "workspace:*",
+    "@weatherping/adapters": "workspace:*",
+    "@weatherping/core": "workspace:*",
+    "yaml": "^2.8.2",
+    "zod": "^3.25.76"
+  }
+}
+

@@ -1,0 +1,14 @@
+{
+  "name": "@weatherping/core",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./contract/source-payload.v1.schema.json": "./contract/source-payload.v1.schema.json"
+  },
+  "scripts": {
+    "typecheck": "tsc -b --pretty false",
+    "test": "tsx --test src/*.test.ts"
+  }
+}
+
