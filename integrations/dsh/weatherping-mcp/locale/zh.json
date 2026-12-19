@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "WeatherPing 天气助手",
+    "description": "通过 Streamable HTTP 连接独立运行的 WeatherPing daemon。通过“插件”安装后，新建会话即可让助手设置地点、创建和调整天气规则、试算条件并查看最近播报。默认地址为 http://127.0.0.1:60968/mcp，DSH Host 环境变量 WEATHERPING_MCP_URL 可覆盖该地址。连接会通过 MCP 读取和修改 WeatherPing 运行态；停用此 bundle 会移除助手工具和资源连接，但不会停止 daemon。"
+  }
+}

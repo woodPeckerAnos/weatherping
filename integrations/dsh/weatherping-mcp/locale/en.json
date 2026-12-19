@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "WeatherPing",
+    "description": "Connects the agent to a separately running WeatherPing daemon over Streamable HTTP. After installation through Plugins, start a new session and ask the agent to set a location, create or adjust weather rules, evaluate conditions, and inspect recent notifications. The default endpoint is http://127.0.0.1:60968/mcp; set WEATHERPING_MCP_URL in the DSH Host environment to override it. The connection reads and changes WeatherPing runtime state through MCP; disabling this bundle removes its agent tools and resource connection but does not stop the daemon."
+  }
+}

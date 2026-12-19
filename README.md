@@ -32,6 +32,8 @@ node packages/server/dist/cli.js serve
 node packages/server/dist/cli.js stdio-proxy --url http://127.0.0.1:8787/mcp
 ```
 
+DeepSeek Harness 可直接安装项目内的纯配置 bundle：[integrations/dsh/weatherping-mcp](integrations/dsh/weatherping-mcp/README.md)。它通过 Streamable HTTP 连接已经运行的 daemon，不会启动第二个服务进程。bundle 默认连接 `127.0.0.1:60968`；若使用上述 `8787` 零配置实例，请在 DSH Host 环境中将 `WEATHERPING_MCP_URL` 设为 `http://127.0.0.1:8787/mcp`，或修改 bundle 的默认 URL。
+
 ## 进阶：环境变量
 
 | 环境变量 | 作用 |
