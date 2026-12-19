@@ -22,10 +22,15 @@ async function main(): Promise<void> {
     return;
   }
   const path = argument(args, "--config");
-  if (!path || !command || !["serve", "evaluate", "tick"].includes(command)) {
-    throw new TypeError("Usage: weatherping <serve|evaluate|tick> --config <path> | stdio-proxy --url <url>");
+  if (!command || !["serve", "evaluate", "tick"].includes(command)) {
+    throw new TypeError("Usage: weatherping <serve|evaluate|tick> [--config <path>] [--data-dir <path>] [--host <host>] [--port <port>] | stdio-proxy --url <url>");
   }
-  const config = await loadConfig(path);
+  const portText = argument(args, "--port");
+  const config = await loadConfig(path, process.env, {
+    ...(argument(args, "--data-dir") ? { dataDir: argument(args, "--data-dir")! } : {}),
+    ...(argument(args, "--host") ? { host: argument(args, "--host")! } : {}),
+    ...(portText !== undefined ? { port: Number(portText) } : {})
+  });
   if (command === "serve") {
     const daemon = await WeatherPingDaemon.start(config);
     const address = daemon.address();
@@ -48,7 +53,7 @@ async function main(): Promise<void> {
     });
     return;
   }
-  const wired = await wireWeatherPing({ config: config.service, env: process.env, seedRules: config.seedRules });
+  const wired = await wireWeatherPing({ config: config.service, env: process.env });
   try {
     const result = command === "evaluate" ? await wired.service.evaluate() : await wired.service.tick();
     console.log(JSON.stringify(result, null, 2));
@@ -61,4 +66,3 @@ main().catch((error: unknown) => {
   console.error(error instanceof Error ? error.stack ?? error.message : String(error));
   process.exitCode = 1;
 });
-

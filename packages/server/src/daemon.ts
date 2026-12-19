@@ -18,8 +18,8 @@ class SystemClock implements Clock { now(): Date { return new Date(); } }
 
 class DailyLog {
   private queue: Promise<void> = Promise.resolve();
-  constructor(private readonly directory: string, private readonly timeZone: string, private readonly clock: Clock) {}
-  private path(): string { return join(this.directory, `log-${localDay(this.clock.now(), this.timeZone)}.log`); }
+  constructor(private readonly directory: string, private readonly timeZone: () => string, private readonly clock: Clock) {}
+  private path(): string { return join(this.directory, `log-${localDay(this.clock.now(), this.timeZone())}.log`); }
   write(message: string): void {
     const line = `${this.clock.now().toISOString()} ${message}\n`;
     this.queue = this.queue.then(async () => {
@@ -96,21 +96,23 @@ export class WeatherPingDaemon {
   static async start(config: LoadedConfig, options: DaemonOptions = {}): Promise<WeatherPingDaemon> {
     const clock = options.clock ?? new SystemClock();
     const env = options.env ?? process.env;
-    const log = new DailyLog(config.service.storage.dataDir, config.service.location.timeZone, clock);
-    const wired = await wireWeatherPing({
+    let wired: WiredService;
+    const log = new DailyLog(config.service.storage.dataDir, () => wired.service.location()?.timeZone ?? "UTC", clock);
+    wired = await wireWeatherPing({
       config: config.service,
       env,
-      seedRules: config.seedRules,
       clock,
       ...(options.fetcher ? { fetcher: options.fetcher } : {}),
       logger: (message) => log.write(message)
     });
     const scheduler = new WeatherPingScheduler(wired.service);
+    const unsubscribeIngest: (() => void)[] = [];
     for (const ingest of wired.ingestSources.values()) {
-      ingest.onIngest((result) => {
+      const unsubscribe = ingest.onIngest((result) => {
         result.diagnostics.forEach((diagnostic) => log.write(diagnostic));
         if (result.wetTransition) scheduler.wake();
       });
+      unsubscribeIngest.push(unsubscribe);
     }
     const limiter = new RateLimiter(config.server.ingestRatePerMinute);
     const mcpToken = config.server.tokenEnv ? env[config.server.tokenEnv] : undefined;
@@ -174,6 +176,7 @@ export class WeatherPingDaemon {
       }
     });
     const daemonRef = new WeatherPingDaemon(config, wired, scheduler, http, clock);
+    daemonRef.unsubscribers.push(...unsubscribeIngest);
     await new Promise<void>((resolveListen, reject) => {
       http.once("error", reject);
       http.listen(config.server.port, config.server.host, () => {
@@ -203,4 +206,3 @@ export class WeatherPingDaemon {
     return this.stopPromise;
   }
 }
-

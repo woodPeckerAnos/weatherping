@@ -8,7 +8,7 @@ import {
 } from "@weatherping/core";
 import type { Rule, SourceConfig, SourcePayload } from "@weatherping/core";
 import {
-  FileStateStore, HttpIngestSource, parseCaiyunResponse, parseOpenMeteoResponses, WebhookNotifier
+  ConsoleMemoryNotifier, FileStateStore, HttpIngestSource, parseCaiyunResponse, parseOpenMeteoResponses, WebhookNotifier
 } from "./index.js";
 
 const NOW = dateFromEpoch(Date.parse("2026-06-01T00:00:00.000Z"));
@@ -113,6 +113,18 @@ test("webhook retries exactly once after a failed response", async () => {
   assert.equal(calls, 2);
 });
 
+test("console memory notifier retains only the latest 50 messages", async () => {
+  const lines: string[] = [];
+  const notifier = new ConsoleMemoryNotifier((line) => lines.push(line));
+  for (let index = 0; index < 55; index += 1) {
+    await notifier.send({ level: "met", title: `title-${index}`, body: "body", ruleId: "r", meta: {} });
+  }
+  assert.equal(lines.length, 55);
+  assert.equal(notifier.recent().length, 50);
+  assert.equal(notifier.recent()[0]?.title, "title-54");
+  assert.equal(notifier.recent()[49]?.title, "title-5");
+});
+
 test("recorded multi-source timeline replays wet veto and five-minute clear-hold", async () => {
   const replay = await fixture("multi-source-replay.json") as {
     frames: { offsetMinutes: number; device: unknown; expectedVeto: boolean }[];
@@ -142,4 +154,3 @@ test("recorded multi-source timeline replays wet veto and five-minute clear-hold
     assert.equal(findQualifyingWindows(clearRule, timeline).length === 0, frame.expectedVeto);
   }
 });
-

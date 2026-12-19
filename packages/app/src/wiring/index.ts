@@ -1,8 +1,8 @@
 import {
-  CaiyunSource, FileRuleStore, FileStateStore, HttpIngestSource, HttpPullSource, OpenMeteoSource, WebhookNotifier
+  CaiyunSource, ConsoleMemoryNotifier, HttpIngestSource, HttpPullSource, OpenMeteoSource, WebhookNotifier
 } from "@weatherping/adapters";
-import type { Clock, Notifier, Rule, WeatherSource } from "@weatherping/core";
-import { join } from "node:path";
+import type { Clock, LocationConfig, Notifier, WeatherSource } from "@weatherping/core";
+import { RuntimeStore } from "../runtime-store.js";
 import { WeatherPingService } from "../service.js";
 import type { ServiceConfig } from "../service.js";
 
@@ -15,6 +15,7 @@ export interface WebhookConfig {
 }
 export interface NotifyConfig { readonly webhooks: readonly WebhookConfig[]; }
 export interface StaticServiceConfig extends ServiceConfig {
+  readonly location?: LocationConfig;
   readonly storage: StorageConfig;
   readonly notify: NotifyConfig;
 }
@@ -26,7 +27,6 @@ class SystemClock implements Clock {
 export interface WiringOptions {
   readonly config: StaticServiceConfig;
   readonly env: Readonly<Record<string, string | undefined>>;
-  readonly seedRules: readonly Rule[];
   readonly clock?: Clock;
   readonly fetcher?: typeof fetch;
   readonly logger?: (message: string) => void;
@@ -37,6 +37,7 @@ export interface WiredService {
   readonly sources: readonly WeatherSource[];
   readonly ingestSources: ReadonlyMap<string, HttpIngestSource>;
   readonly notifiers: readonly Notifier[];
+  readonly runtimeStore: RuntimeStore;
 }
 
 /** The only application module allowed to know concrete adapter classes. */
@@ -68,7 +69,7 @@ export async function wireWeatherPing(options: WiringOptions): Promise<WiredServ
     }
     sources.push(source);
   }
-  const notifiers = options.config.notify.webhooks.map((webhook) => {
+  const notifiers: Notifier[] = options.config.notify.webhooks.map((webhook) => {
     const token = webhook.tokenEnv ? options.env[webhook.tokenEnv] : undefined;
     return new WebhookNotifier(webhook.id, webhook.url, {
       ...(token ? { token } : {}),
@@ -76,16 +77,19 @@ export async function wireWeatherPing(options: WiringOptions): Promise<WiredServ
       ...(options.fetcher ? { fetcher: options.fetcher } : {})
     });
   });
+  if (notifiers.length === 0) notifiers.push(new ConsoleMemoryNotifier());
+  const runtimeStore = await RuntimeStore.open({
+    dataDir: options.config.storage.dataDir,
+    ...(options.config.location ? { initialLocation: options.config.location } : {}),
+    now: () => clock.now()
+  });
   const service = await WeatherPingService.open({
     config: options.config,
     sources,
     notifiers,
-    ruleStore: new FileRuleStore(join(options.config.storage.dataDir, "rules.json"), () => clock.now()),
-    stateStore: new FileStateStore(join(options.config.storage.dataDir, "state.json"), () => clock.now()),
+    runtimeStore,
     clock,
-    seedRules: options.seedRules,
     ...(options.logger ? { logger: options.logger } : {})
   });
-  return { service, sources, ingestSources, notifiers };
+  return { service, sources, ingestSources, notifiers, runtimeStore };
 }
-

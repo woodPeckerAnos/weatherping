@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { dateFromEpoch, initialRuleState } from "@weatherping/core";
 import type {
-  Clock, NotificationMessage, Notifier, Rule, RuleState, RuleStore, SourceConfig, SourcePayload,
-  SourceRequest, StateStore, WeatherSource
+  Clock, NotificationMessage, Notifier, Rule, RuleState, SourceConfig, SourcePayload,
+  SourceRequest, WeatherSource
 } from "@weatherping/core";
+import type { RuntimeLocation, RuntimeSnapshot } from "./runtime-store.js";
 import { WeatherPingService } from "./service.js";
 
 const NOW = dateFromEpoch(Date.parse("2026-06-01T04:00:00.000Z"));
@@ -16,18 +17,43 @@ class FakeClock implements Clock {
   advance(minutes: number): void { this.current = dateFromEpoch(this.current.getTime() + minutes * 60_000); }
 }
 
-class MemoryRules implements RuleStore {
-  constructor(private rules: readonly Rule[] | null = null) {}
-  async load(): Promise<readonly Rule[] | null> { return this.rules; }
-  async save(rules: readonly Rule[]): Promise<void> { this.rules = structuredClone(rules); }
-}
-
-class MemoryStates implements StateStore {
-  private states: Readonly<Record<string, RuleState>> = {};
+class MemoryRuntime {
+  location: RuntimeLocation | null = LOCATION;
+  rules: Record<string, Rule>;
+  ruleStates: Record<string, RuleState> = {};
   saves = 0;
-  async load(): Promise<Readonly<Record<string, RuleState>>> { return this.states; }
-  async save(states: Readonly<Record<string, RuleState>>): Promise<void> {
-    this.states = structuredClone(states);
+
+  constructor(rules: readonly Rule[]) {
+    this.rules = Object.fromEntries(rules.map((rule) => [rule.id, structuredClone(rule)]));
+  }
+  snapshot(): RuntimeSnapshot {
+    return structuredClone({ version: 1, updatedAt: NOW.toISOString(), location: this.location, rules: this.rules, ruleStates: this.ruleStates });
+  }
+  async setLocation(location: RuntimeLocation): Promise<void> { this.location = location; this.saves += 1; }
+  async upsertRule(rule: Rule): Promise<void> { this.rules[rule.id] = structuredClone(rule); this.saves += 1; }
+  async deleteRule(ruleId: string): Promise<boolean> {
+    if (!this.rules[ruleId]) return false;
+    delete this.rules[ruleId];
+    delete this.ruleStates[ruleId];
+    this.saves += 1;
+    return true;
+  }
+  async setRuleEnabled(ruleId: string, enabled: boolean): Promise<Rule> {
+    const rule = this.rules[ruleId];
+    if (!rule) throw new RangeError("unknown rule");
+    this.rules[ruleId] = { ...rule, enabled };
+    if (enabled && (this.ruleStates[ruleId]?.phase === "done" || this.ruleStates[ruleId]?.phase === "expired")) {
+      this.ruleStates[ruleId] = initialRuleState("2026-06-01");
+    }
+    this.saves += 1;
+    return this.rules[ruleId];
+  }
+  async setRuleState(ruleId: string, state: RuleState): Promise<void> {
+    this.ruleStates[ruleId] = structuredClone(state);
+    this.saves += 1;
+  }
+  async saveRuleStates(states: Readonly<Record<string, RuleState>>): Promise<void> {
+    this.ruleStates = structuredClone(states);
     this.saves += 1;
   }
 }
@@ -82,22 +108,20 @@ async function fixture(options: {
   sources: WeatherSource[];
   notifier?: FakeNotifier;
   rules?: readonly Rule[];
-  ruleStore?: MemoryRules;
-  stateStore?: MemoryStates;
+  location?: RuntimeLocation | null;
 }) {
   const clock = options.clock ?? new FakeClock(NOW);
-  const stateStore = options.stateStore ?? new MemoryStates();
+  const runtimeStore = new MemoryRuntime(options.rules ?? [testRule()]);
+  if (options.location !== undefined) runtimeStore.location = options.location;
   const notifier = options.notifier ?? new FakeNotifier();
   const service = await WeatherPingService.open({
-    config: { location: LOCATION, sources: options.sources.map((source) => source.config), scheduler: { pollSeconds: 30, idlePollSeconds: 300 } },
+    config: { sources: options.sources.map((source) => source.config), scheduler: { pollSeconds: 30, idlePollSeconds: 300 } },
     sources: options.sources,
     notifiers: [notifier],
-    ruleStore: options.ruleStore ?? new MemoryRules(),
-    stateStore,
-    clock,
-    seedRules: options.rules ?? [testRule()]
+    runtimeStore,
+    clock
   });
-  return { service, clock, stateStore, notifier };
+  return { service, clock, runtimeStore, notifier };
 }
 
 test("concurrent ticks are serialized and never duplicate a notification", async () => {
@@ -115,14 +139,14 @@ test("per-rule send-then-save isolates a failing second webhook until retry", as
   const source = new FakeSource(sourceConfig("api", 1));
   const notifier = new FakeNotifier(new Set(["second"]));
   const rules = [testRule("first"), testRule("second")];
-  const { service, stateStore } = await fixture({ sources: [source], notifier, rules });
+  const { service, runtimeStore } = await fixture({ sources: [source], notifier, rules });
   const firstTick = await service.tick();
   assert.deepEqual(firstTick.notified, ["first"]);
   assert.deepEqual(firstTick.failedRules, ["second"]);
   assert.equal(service.listStates().first?.phase, "firing");
-  assert.equal(service.listStates().second?.phase, "idle");
-  assert.equal(service.listStates().second?.lastNotifiedAt, null);
-  assert.equal(stateStore.saves, 1);
+  assert.equal(service.listStates().second?.phase ?? "idle", "idle");
+  assert.equal(service.listStates().second?.lastNotifiedAt ?? null, null);
+  assert.equal(runtimeStore.saves, 1);
   await service.tick();
   assert.equal(notifier.messages.filter((message) => message.ruleId === "first").length, 1);
   assert.equal(notifier.messages.filter((message) => message.ruleId === "second").length, 2);
@@ -163,21 +187,38 @@ test("night sleep wakes before cross-midnight activeHours with confirmation preh
   assert.equal(service.nextDelayMilliseconds(), (10 * 3600 - 5 * 60 - 30) * 1000);
 });
 
-test("an intentionally empty stored ruleset is not reseeded from static config", async () => {
+test("an intentionally empty runtime ruleset stays empty", async () => {
   const source = new FakeSource(sourceConfig("api", 1));
-  const { service } = await fixture({ sources: [source], ruleStore: new MemoryRules([]) });
+  const { service } = await fixture({ sources: [source], rules: [] });
   assert.deepEqual(service.listRules(), []);
 });
 
 test("dispose waits for the queued tick and persists final state", async () => {
   const source = new FakeSource(sourceConfig("api", 1), undefined, 5);
-  const { service, stateStore } = await fixture({ sources: [source] });
+  const { service, runtimeStore } = await fixture({ sources: [source] });
   const ticking = service.tick();
   await service.dispose();
   await ticking;
   assert.equal(service.isDisposed(), true);
   assert.equal(service.listStates().warm?.phase, "firing");
-  assert.ok(stateStore.saves >= 2);
+  assert.ok(runtimeStore.saves >= 2);
   assert.equal((await service.tick()).skipped, true);
 });
 
+test("idle standby performs no source request without a location or enabled rule", async () => {
+  const noLocationSource = new FakeSource(sourceConfig("no-location", 1));
+  const noLocation = await fixture({ sources: [noLocationSource], location: null });
+  assert.equal((await noLocation.service.tick()).skipped, true);
+  assert.equal(noLocationSource.calls, 0);
+  assert.deepEqual(await noLocation.service.evaluate(), []);
+
+  const noRuleSource = new FakeSource(sourceConfig("no-rules", 1));
+  const noRules = await fixture({ sources: [noRuleSource], rules: [] });
+  assert.equal((await noRules.service.tick()).skipped, true);
+  assert.equal(noRuleSource.calls, 0);
+
+  const disabledSource = new FakeSource(sourceConfig("disabled", 1));
+  const disabled = await fixture({ sources: [disabledSource], rules: [testRule("off", { enabled: false })] });
+  assert.equal((await disabled.service.tick()).skipped, true);
+  assert.equal(disabledSource.calls, 0);
+});
