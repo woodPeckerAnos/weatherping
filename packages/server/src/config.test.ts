@@ -50,6 +50,15 @@ test("environment discovery installs Caiyun, local rain and a default webhook", 
   assert.ok(exposed.includes("***"));
 });
 
+test("environment location is only an initial value and validates complete coordinates", async () => {
+  const config = await loadConfig(undefined, {
+    WEATHERPING_LATITUDE: "31.2", WEATHERPING_LONGITUDE: "121.5",
+    WEATHERPING_TIME_ZONE: "Asia/Shanghai", WEATHERPING_LOCATION_NAME: "家"
+  });
+  assert.deepEqual(config.service.location, { name: "家", latitude: 31.2, longitude: 121.5, timeZone: "Asia/Shanghai" });
+  await assert.rejects(loadConfig(undefined, { WEATHERPING_LATITUDE: "31.2" }), /provided together/);
+});
+
 test("optional YAML merges source overrides by id and CLI/env overrides take precedence", async (context) => {
   const directory = await mkdtemp(join(tmpdir(), "weatherping-config-"));
   context.after(() => rm(directory, { recursive: true, force: true }));

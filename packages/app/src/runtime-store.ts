@@ -68,11 +68,11 @@ function reviveSnapshot(input: unknown): RuntimeSnapshot {
   };
 }
 
-async function readJson(path: string): Promise<unknown | null> {
+async function readJson(path: string): Promise<unknown | undefined> {
   try {
     return JSON.parse(await readFile(path, "utf8")) as unknown;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw error;
   }
 }
@@ -104,25 +104,25 @@ export class RuntimeStore {
     let shouldPersist = false;
     let snapshotCorrupt = false;
     const snapshotPath = join(options.dataDir, "snapshot.json");
-    let stored: unknown | null = null;
+    let stored: unknown | undefined;
     try {
       stored = await readJson(snapshotPath);
-      if (stored !== null) snapshot = reviveSnapshot(stored);
+      if (stored !== undefined) snapshot = reviveSnapshot(stored);
     } catch {
       // A broken primary snapshot must never silently select stale legacy data.
       await rename(snapshotPath, `${snapshotPath}.corrupt.${now().getTime()}`);
       snapshot = empty();
-      stored = null;
+      stored = undefined;
       snapshotCorrupt = true;
     }
-    if (stored === null && !snapshotCorrupt) {
+    if (stored === undefined && !snapshotCorrupt) {
       // One-way import from M2. Legacy files are deliberately left untouched;
       // snapshot.json becomes authoritative immediately after the first save.
       // A malformed legacy file is equivalent to no legacy data; unlike a
       // corrupt primary snapshot it must not prevent zero-config startup.
-      const legacyRules = await readJson(join(options.dataDir, "rules.json")).catch(() => null) as Rule[] | null;
-      const legacyStates = await readJson(join(options.dataDir, "state.json")).catch(() => null) as Record<string, RuleState> | null;
-      if (legacyRules !== null || legacyStates !== null) {
+      const legacyRules = await readJson(join(options.dataDir, "rules.json")).catch(() => undefined) as Rule[] | null | undefined;
+      const legacyStates = await readJson(join(options.dataDir, "state.json")).catch(() => undefined) as Record<string, RuleState> | null | undefined;
+      if (legacyRules != null || legacyStates != null) {
         snapshot = {
           ...snapshot,
           rules: Object.fromEntries((legacyRules ?? []).map((rule) => [rule.id, reviveRule(rule)])),

@@ -120,10 +120,27 @@ export async function loadConfig(
   overrides: ConfigOverrides = {}
 ): Promise<LoadedConfig> {
   const configPath = path ? resolve(path) : null;
-  const raw = (configPath ? YAML.parse(await readFile(configPath, "utf8")) : {}) as FileConfig | null;
+  const parsed = (configPath ? YAML.parse(await readFile(configPath, "utf8")) : {}) as unknown;
+  if (parsed !== null && (typeof parsed !== "object" || Array.isArray(parsed))) {
+    throw new TypeError("config must be a YAML object");
+  }
+  const raw = parsed as FileConfig | null;
   if (raw?.rules !== undefined) throw new TypeError("config.rules has been removed; use weatherping_rule_upsert instead");
   const file = raw ?? {};
-  if (file.location) validateLocation(file.location);
+  const locationEnvironment = [
+    env.WEATHERPING_LATITUDE, env.WEATHERPING_LONGITUDE, env.WEATHERPING_TIME_ZONE
+  ];
+  if (locationEnvironment.some((value) => value !== undefined && value !== "") &&
+      locationEnvironment.some((value) => value === undefined || value === "")) {
+    throw new TypeError("WEATHERPING_LATITUDE, WEATHERPING_LONGITUDE and WEATHERPING_TIME_ZONE must be provided together");
+  }
+  const environmentLocation: LocationConfig | undefined = locationEnvironment.every((value) => value) ? {
+    latitude: Number(env.WEATHERPING_LATITUDE), longitude: Number(env.WEATHERPING_LONGITUDE),
+    timeZone: env.WEATHERPING_TIME_ZONE!,
+    ...(env.WEATHERPING_LOCATION_NAME ? { name: env.WEATHERPING_LOCATION_NAME } : {})
+  } : undefined;
+  const location = environmentLocation ?? file.location;
+  if (location) validateLocation(location);
   const sources = mergeSources(automaticSources(env), file.sources);
   sources.forEach((source) => validateSource(source, env));
   const scheduler = {
@@ -156,7 +173,7 @@ export async function loadConfig(
   }
   return {
     service: {
-      ...(file.location ? { location: file.location } : {}),
+      ...(location ? { location } : {}),
       sources,
       scheduler,
       notify: { webhooks: file.notify?.webhooks ?? automaticWebhooks(env) },

@@ -1,24 +1,63 @@
 # WeatherPing v1
 
-确定性、规则驱动的天气达标主动播报服务。云端 API 与本地小型气象硬件按能力声明互补，本地高可信实况可否决近端乐观预报。规则引擎为纯函数，不使用 LLM 做判定。
+确定性、规则驱动的天气达标主动播报服务。云端 API 与本地小型气象硬件按能力声明互补；规则引擎保持纯函数，不使用 LLM 做天气判定。
 
-## 启动
+## 零配置启动
 
-要求 Node.js >= 22 与 pnpm。
+安装依赖并完成 `pnpm build` 后，启动只需一行：
 
 ```bash
-pnpm install
-pnpm build
-cp config.example.yaml config.yaml
-export WEATHERPING_HOME_RAIN_TOKEN='replace-with-rain-token'
-export WEATHERPING_MCP_TOKEN='replace-with-mcp-token'
-# 修改 config.yaml 中 Webhook 地址后：
-node packages/server/dist/cli.js serve --config config.yaml
+node packages/server/dist/cli.js serve
 ```
 
-默认监听 `127.0.0.1:8787`。健康检查为 `GET /healthz`，MCP 为 `http://127.0.0.1:8787/mcp`。示例还包含默认停用的彩云源；启用时设置 `WEATHERPING_CAIYUN_TOKEN`。
+默认监听 `127.0.0.1:8787`，数据目录为 `~/.weatherping`。健康检查是 `GET /healthz`，MCP 地址是 `http://127.0.0.1:8787/mcp`。未设置 `WEATHERPING_MCP_TOKEN` 时仅允许本地回环监听并免鉴权；设置后强制 Bearer Token。非回环监听必须配置 Token。
 
-本地设备只需发送一个字段，时间戳可由服务端补齐：
+首次启动没有地点和规则，调度器会静默待机，不请求外部天气 API。通过 MCP 调用 `weatherping_set_location`，再用 `weatherping_rule_upsert` 创建规则即可；保存后立即唤醒评估，无需重启。未配置 Webhook 时，通知输出到 Console 并保留最近 50 条内存记录，`weatherping_status` 展示最近 10 条。
+
+## 自然语言 MCP 工作流
+
+让宿主模型按口语需求依次调用即可：
+
+1. `weatherping_set_location`：设置经纬度与 IANA 时区。
+2. `weatherping_rule_upsert`：只需 `name` 和至少一条 `clauses`，其余字段使用安全默认值；返回自纠建议、预告视野警告和当前数据试算。
+3. `weatherping_rule_patch`：按 `id` 深合并局部修改，例如只改阈值或 `broadcast.activeHours`。
+4. `weatherping_rule_toggle`：暂停/恢复；恢复 `done`/`expired` 规则时重置为 `idle`。
+5. `weatherping_status`、`weatherping_rules_list`、`weatherping_rule_delete`：查询或清理。
+
+另有 `weatherping_evaluate`（不写状态的试算）、`weatherping_tick`（立即评估）和 `weatherping_test_notify`。资源包括 `weatherping://config`（脱敏运行配置）、`weatherping://rules`、`weatherping://state`（实时内存快照）、`weatherping://log/today`。
+
+需要 stdio 的宿主可连接已有常驻进程：
+
+```bash
+node packages/server/dist/cli.js stdio-proxy --url http://127.0.0.1:8787/mcp
+```
+
+## 进阶：环境变量
+
+| 环境变量 | 作用 |
+| --- | --- |
+| `WEATHERPING_DATA_DIR` | 覆盖数据目录；也可使用 `--data-dir` |
+| `WEATHERPING_HOST` / `WEATHERPING_PORT` | 覆盖监听地址/端口；也可使用 `--host` / `--port` |
+| `WEATHERPING_MCP_TOKEN` | 可选 MCP Bearer Token |
+| `WEATHERPING_CAIYUN_TOKEN` | 自动启用彩云源（实况+预报、预警、每日 400 次保守配额） |
+| `WEATHERPING_HOME_RAIN_TOKEN` | 自动启用 `home-rain` 本地雨量计；未设置时不装配，避免无硬件离线告警 |
+| `WEATHERPING_WEBHOOK_URL` / `WEATHERPING_WEBHOOK_TOKEN` | 自动装配默认 Webhook 及可选 Token |
+| `WEATHERPING_LATITUDE` / `WEATHERPING_LONGITUDE` / `WEATHERPING_TIME_ZONE` | 仅在快照没有地点时作为首次初始值；三者需同时提供 |
+| `WEATHERPING_LOCATION_NAME` | 可选地点名称 |
+
+默认始终启用 `open-meteo`，角色为 `both`，同时补齐当前实况和预报。默认轮询为 `pollSeconds: 180`、`idlePollSeconds: 300`，保留足够的二次确认间隔并控制日调用量。
+
+## 可选 YAML 高级覆盖
+
+```bash
+node packages/server/dist/cli.js serve --config ./config.yaml
+```
+
+YAML 不再是启动依赖。`location` 只在快照地点为空时初始化；`sources` 按 `id` 与自动装配结果合并覆盖，可自定义多台硬件、精确 `provides` 或 `options.cumulative`；`notify.webhooks` 可配置多路通知。优先级为“内建默认值 → YAML → 环境变量 → CLI 参数”。参见不超过 30 行的 [config.example.yaml](config.example.yaml)。
+
+规则已从 YAML 移除，不再有首次 seed。地点、规则和规则状态统一在进程内读写，并原子保存到 `${dataDir}/snapshot.json`。启动时一次加载；旧版 `rules.json` / `state.json` 可一次性导入，损坏快照会备份为 `snapshot.json.corrupt.<ts>` 后干净启动。日常 `tick()` 和 MCP 查询不读磁盘。
+
+本地设备启用后可发送单字段帧，时间戳由服务端补齐：
 
 ```bash
 curl -X POST http://127.0.0.1:8787/v1/ingest/home-rain \
@@ -27,31 +66,24 @@ curl -X POST http://127.0.0.1:8787/v1/ingest/home-rain \
   -d '{"is_precipitating":1,"wind_speed":2.6}'
 ```
 
-干湿状态跳变会触发防抖 tick。`clearHoldMinutes` 防止传感器刚转干时误报；计数累计型雨量计可配置 `options.cumulative` 做时间差分。
+干湿跳变会触发防抖 tick；`clearHoldMinutes` 防止刚转干时误报，累计雨量计通过 `options.cumulative` 做差分。
 
-## CLI 与 MCP
+独立单次命令同样不强制配置文件：
 
 ```bash
-node packages/server/dist/cli.js evaluate --config config.yaml  # 试算，不播报、不提交规则状态
-node packages/server/dist/cli.js tick --config config.yaml      # 单次执行
-node packages/server/dist/cli.js stdio-proxy --url http://127.0.0.1:8787/mcp
+node packages/server/dist/cli.js evaluate [--config ./config.yaml]
+node packages/server/dist/cli.js tick [--config ./config.yaml]
 ```
-
-`stdio-proxy` 只连接已有常驻进程。若 MCP 启用了 Bearer 鉴权，代理读取 `WEATHERPING_MCP_TOKEN`。
-
-MCP 工具：`weatherping_status`、`weatherping_rules_list`、`weatherping_rule_upsert`、`weatherping_rule_delete`、`weatherping_evaluate`、`weatherping_tick`、`weatherping_test_notify`。
-
-MCP 资源：`weatherping://config`（脱敏）、`weatherping://rules`、`weatherping://state`、`weatherping://log/today`。
-
-静态配置只来自 YAML 与环境变量。动态规则保存在 `data/rules.json`，YAML 中的 `rules` 仅首次播种；在线 CRUD 不会反写 YAML。密钥必须通过 `tokenEnv` 引用，禁止写入配置文件。
 
 ## 验证
 
 ```bash
-pnpm check       # 类型、依赖方向、core 纯度、单元测试与真实进程 E2E
+pnpm build
+pnpm depcheck
 pnpm test
 pnpm test:e2e
+# 或一次运行完整检查
+pnpm check
 ```
 
-包方向为 `core <- adapters <- app/wiring <- server`；应用业务层只依赖 core 端口。`core` 零运行时依赖，时钟由调用方注入。停机时服务停止新请求和自调度，等待当前 tick 与状态落盘后退出。
-
+包方向为 `core <- adapters <- app/wiring <- server`；应用业务层只依赖 core 端口，`core` 零运行时依赖。E2E 使用真实 MCP Client 和独立 daemon 进程，覆盖零配置 CRUD、播报及重启后的地点/规则/状态恢复。

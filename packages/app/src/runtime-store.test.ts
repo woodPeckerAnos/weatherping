@@ -64,6 +64,14 @@ test("RuntimeStore quarantines a corrupt snapshot and starts cleanly", async (co
   assert.ok((await readdir(dataDir)).includes(`snapshot.json.corrupt.${NOW.getTime()}`));
 });
 
+test("a valid JSON value with the wrong snapshot shape is also quarantined", async (context) => {
+  const dataDir = await directory(context);
+  await writeFile(join(dataDir, "snapshot.json"), "null", "utf8");
+  const store = await RuntimeStore.open({ dataDir, now: () => NOW });
+  assert.equal(store.location === null, true);
+  assert.ok((await readdir(dataDir)).includes(`snapshot.json.corrupt.${NOW.getTime()}`));
+});
+
 test("RuntimeStore imports legacy rule and state files only once", async (context) => {
   const dataDir = await directory(context);
   await writeFile(join(dataDir, "rules.json"), JSON.stringify([RULE]), "utf8");
