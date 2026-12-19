@@ -153,7 +153,9 @@ export class WeatherPingDaemon {
             return;
           }
           const body = await bodyJson(request);
-          const mcp = createWeatherPingMcpServer(wired.service, config, () => log.readToday());
+          const mcp = createWeatherPingMcpServer(wired.service, config, () => log.readToday(), {
+            wake: () => scheduler.wake(0)
+          });
           const transport = new StreamableHTTPServerTransport({
             // SDK v1 uses an explicitly undefined generator for stateless mode;
             // the cast reconciles that runtime contract with exactOptionalPropertyTypes.

@@ -87,8 +87,7 @@ test("real daemon, ingest wake, MCP, clear-hold notify and SIGTERM shutdown", { 
     clauses: [{ kind: "metric", variable: "precipitation_rate", op: "lte", value: 0 }],
     broadcast: { mode: "recurring", leadMinutes: 0, confirmTicks: 1, cooldownMinutes: 0 }
   };
-  const config = `location: { latitude: 31.2, longitude: 121.5, timeZone: Asia/Shanghai }\nstorage: { dataDir: ./data }\nscheduler: { pollSeconds: 1, idlePollSeconds: 300 }\nsources:\n  - { id: home-rain, enabled: true, type: http-ingest, kind: device, role: observation, priority: 1, provides: [is_precipitating], staleAfterMinutes: 15, tokenEnv: E2E_RAIN_TOKEN, trustServerClock: true }\n  - { id: cloud, enabled: true, type: caiyun, kind: api, role: forecast, priority: 2, provides: [precipitation_rate], staleAfterMinutes: 15, tokenEnv: E2E_CLOUD_TOKEN, options: { baseUrl: 'http://127.0.0.1:${weatherPort}/v2.6', timeoutMs: 1000 } }\nnotify:\n  webhooks:\n    - { id: mock, url: 'http://127.0.0.1:${webhookPort}/hook', timeoutMs: 1000 }\nserver: { host: 127.0.0.1, port: ${port}, tokenEnv: E2E_MCP_TOKEN, ingestRatePerMinute: 60 }\nrules:\n  - ${JSON.stringify(rule)}\n`;
-  // YAML flow scalar quoting is easier to guarantee by using a JSON rule nested in YAML.
+  const config = `location: { latitude: 31.2, longitude: 121.5, timeZone: Asia/Shanghai }\nstorage: { dataDir: ./data }\nscheduler: { pollSeconds: 1, idlePollSeconds: 300 }\nsources:\n  - { id: home-rain, enabled: true, type: http-ingest, kind: device, role: observation, priority: 1, provides: [is_precipitating], staleAfterMinutes: 15, tokenEnv: E2E_RAIN_TOKEN, trustServerClock: true }\n  - { id: cloud, enabled: true, type: caiyun, kind: api, role: forecast, priority: 2, provides: [precipitation_rate], staleAfterMinutes: 15, tokenEnv: E2E_CLOUD_TOKEN, options: { baseUrl: 'http://127.0.0.1:${weatherPort}/v2.6', timeoutMs: 1000 } }\nnotify:\n  webhooks:\n    - { id: mock, url: 'http://127.0.0.1:${webhookPort}/hook', timeoutMs: 1000 }\nserver: { host: 127.0.0.1, port: ${port}, tokenEnv: E2E_MCP_TOKEN, ingestRatePerMinute: 60 }\n`;
   const configPath = join(directory, "config.yaml");
   await writeFile(configPath, config, "utf8");
 
@@ -134,10 +133,10 @@ test("real daemon, ingest wake, MCP, clear-hold notify and SIGTERM shutdown", { 
     requestInit: { headers: { Authorization: "Bearer mcp-secret" } }
   }));
   const tools = await client.listTools();
-  assert.equal(tools.tools.length, 7);
+  assert.equal(tools.tools.length, 10);
   const status = toolJson(await client.callTool({ name: "weatherping_status", arguments: {} }));
   assert.equal(status.disposed, false);
-  const upsert = toolJson(await client.callTool({ name: "weatherping_rule_upsert", arguments: { rule } }));
+  const upsert = toolJson(await client.callTool({ name: "weatherping_rule_upsert", arguments: rule }));
   assert.equal(upsert.ok, true);
   const evaluation = toolJson(await client.callTool({ name: "weatherping_evaluate", arguments: { ruleId: "dog-window" } }));
   assert.equal(evaluation[0].windows.length, 0);
@@ -156,7 +155,7 @@ test("real daemon, ingest wake, MCP, clear-hold notify and SIGTERM shutdown", { 
     env: { WEATHERPING_MCP_TOKEN: "mcp-secret" },
     stderr: "pipe"
   }));
-  assert.equal((await proxyClient.listTools()).tools.length, 7);
+  assert.equal((await proxyClient.listTools()).tools.length, 10);
   await proxyClient.close();
 
   await ingest(0);
