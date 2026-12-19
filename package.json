@@ -9,18 +9,18 @@
   },
   "scripts": {
     "build": "tsc -b",
-    "typecheck": "tsc -b --pretty false",
+    "typecheck": "tsc -b --pretty false && tsc -p e2e/tsconfig.json --pretty false",
     "depcheck": "dependency-cruiser packages --config .dependency-cruiser.mjs && node scripts/check-core-purity.mjs",
     "test": "pnpm --recursive test",
-    "test:e2e": "tsx --test e2e/*.test.ts",
+    "test:e2e": "pnpm build && tsx --test e2e/*.test.ts",
     "check": "pnpm typecheck && pnpm depcheck && pnpm test && pnpm test:e2e",
     "weatherping": "node packages/server/dist/cli.js"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.3",
     "@types/node": "^24.10.1",
     "dependency-cruiser": "^17.3.4",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3"
   }
 }
-

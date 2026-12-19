@@ -111,7 +111,12 @@ export function evaluateRule(
         phase: "idle",
         confirmCount: 0,
         pendingStart: null,
-        lastMetAt: null
+        lastMetAt: null,
+        // An interrupted run is a new event. Window deduplication must not
+        // survive that interruption, while lastNotifiedAt still enforces cooldown.
+        lastNotifiedStart: null,
+        lastNotifiedLevel: null,
+        notifiedWindowKeys: []
       },
       effects: [],
       diagnostic: "no qualifying window"
@@ -202,4 +207,3 @@ export function evaluateRuleDryRun(rule: Rule, timeline: ResolvedTimeline, now: 
 export function windowKey(window: QualifyingWindow): string {
   return `${dateFromEpoch(window.start.getTime()).toISOString()}/${dateFromEpoch(window.end.getTime()).toISOString()}`;
 }
-

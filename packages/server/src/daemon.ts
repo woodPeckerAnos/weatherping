@@ -1,0 +1,206 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { appendFile, mkdir, readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import { join } from "node:path";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { localDay } from "@weatherping/core";
+import type { Clock } from "@weatherping/core";
+import { WeatherPingScheduler } from "@weatherping/app";
+import type { WeatherPingService } from "@weatherping/app";
+import { wireWeatherPing } from "@weatherping/app/wiring";
+import type { WiredService } from "@weatherping/app/wiring";
+import type { LoadedConfig } from "./config.js";
+import { createWeatherPingMcpServer } from "./mcp.js";
+
+class SystemClock implements Clock { now(): Date { return new Date(); } }
+
+class DailyLog {
+  private queue: Promise<void> = Promise.resolve();
+  constructor(private readonly directory: string, private readonly timeZone: string, private readonly clock: Clock) {}
+  private path(): string { return join(this.directory, `log-${localDay(this.clock.now(), this.timeZone)}.log`); }
+  write(message: string): void {
+    const line = `${this.clock.now().toISOString()} ${message}\n`;
+    this.queue = this.queue.then(async () => {
+      await mkdir(this.directory, { recursive: true });
+      await appendFile(this.path(), line, "utf8");
+    }).catch(() => undefined);
+  }
+  async readToday(): Promise<string> {
+    await this.queue;
+    try { return await readFile(this.path(), "utf8"); } catch { return ""; }
+  }
+}
+
+class RateLimiter {
+  private readonly windows = new Map<string, { start: number; count: number }>();
+  constructor(private readonly limit: number) {}
+  allow(id: string, now: Date): boolean {
+    const current = this.windows.get(id);
+    if (!current || now.getTime() - current.start >= 60_000) {
+      this.windows.set(id, { start: now.getTime(), count: 1 });
+      return true;
+    }
+    current.count += 1;
+    return current.count <= this.limit;
+  }
+}
+
+function sendJson(response: ServerResponse, status: number, value: unknown): void {
+  if (response.headersSent) return;
+  const body = JSON.stringify(value);
+  response.writeHead(status, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(body) });
+  response.end(body);
+}
+
+async function bodyJson(request: IncomingMessage, limit = 1_048_576): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string);
+    size += buffer.length;
+    if (size > limit) throw new RangeError("request body exceeds 1 MiB");
+    chunks.push(buffer);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}") as unknown; }
+  catch { throw new TypeError("request body must be valid JSON"); }
+}
+
+function bearerAllowed(request: IncomingMessage, token: string): boolean {
+  const supplied = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
+  const expectedHash = createHash("sha256").update(token).digest();
+  const suppliedHash = createHash("sha256").update(supplied).digest();
+  return supplied.length > 0 && timingSafeEqual(expectedHash, suppliedHash);
+}
+
+export interface DaemonOptions {
+  readonly clock?: Clock;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly fetcher?: typeof fetch;
+}
+
+export class WeatherPingDaemon {
+  private stopping = false;
+  private stopPromise: Promise<void> | undefined;
+  private readonly unsubscribers: (() => void)[] = [];
+
+  private constructor(
+    private readonly config: LoadedConfig,
+    private readonly wired: WiredService,
+    private readonly scheduler: WeatherPingScheduler,
+    private readonly http: Server,
+    private readonly clock: Clock
+  ) {}
+
+  static async start(config: LoadedConfig, options: DaemonOptions = {}): Promise<WeatherPingDaemon> {
+    const clock = options.clock ?? new SystemClock();
+    const env = options.env ?? process.env;
+    const log = new DailyLog(config.service.storage.dataDir, config.service.location.timeZone, clock);
+    const wired = await wireWeatherPing({
+      config: config.service,
+      env,
+      seedRules: config.seedRules,
+      clock,
+      ...(options.fetcher ? { fetcher: options.fetcher } : {}),
+      logger: (message) => log.write(message)
+    });
+    const scheduler = new WeatherPingScheduler(wired.service);
+    for (const ingest of wired.ingestSources.values()) {
+      ingest.onIngest((result) => {
+        result.diagnostics.forEach((diagnostic) => log.write(diagnostic));
+        if (result.wetTransition) scheduler.wake();
+      });
+    }
+    const limiter = new RateLimiter(config.server.ingestRatePerMinute);
+    const mcpToken = config.server.tokenEnv ? env[config.server.tokenEnv] : undefined;
+
+    const http = createServer(async (request, response) => {
+      const daemon = daemonRef;
+      try {
+        const url = new URL(request.url ?? "/", "http://localhost");
+        if (url.pathname === "/healthz" && request.method === "GET") {
+          sendJson(response, daemon.stopping ? 503 : 200, {
+            ok: !daemon.stopping,
+            uptimeSeconds: process.uptime(),
+            ...wired.service.status()
+          });
+          return;
+        }
+        if (daemon.stopping) {
+          sendJson(response, 503, { error: "shutting down" });
+          return;
+        }
+        const ingestMatch = /^\/v1\/ingest\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
+        if (ingestMatch && request.method === "POST") {
+          const sourceId = ingestMatch[1]!;
+          const source = wired.ingestSources.get(sourceId);
+          if (!source) { sendJson(response, 404, { error: "unknown ingest source" }); return; }
+          const tokenEnv = source.config.tokenEnv;
+          const token = tokenEnv ? env[tokenEnv] : undefined;
+          if (!token || !bearerAllowed(request, token)) { sendJson(response, 401, { error: "unauthorized" }); return; }
+          if (!limiter.allow(sourceId, clock.now())) { sendJson(response, 429, { error: "source rate limit exceeded" }); return; }
+          const result = source.ingest(await bodyJson(request), clock.now());
+          sendJson(response, 200, { ok: true, wetTransition: result.wetTransition ?? null, payload: result.payload });
+          return;
+        }
+        if (url.pathname === "/mcp") {
+          if (mcpToken && !bearerAllowed(request, mcpToken)) { sendJson(response, 401, { error: "unauthorized" }); return; }
+          if (request.method !== "POST") {
+            sendJson(response, 405, { jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed" }, id: null });
+            return;
+          }
+          const body = await bodyJson(request);
+          const mcp = createWeatherPingMcpServer(wired.service, config, () => log.readToday());
+          const transport = new StreamableHTTPServerTransport({
+            // SDK v1 uses an explicitly undefined generator for stateless mode;
+            // the cast reconciles that runtime contract with exactOptionalPropertyTypes.
+            sessionIdGenerator: undefined as unknown as () => string,
+            enableJsonResponse: true
+          });
+          response.on("close", () => { void mcp.close(); });
+          try {
+            await mcp.connect(transport);
+            await transport.handleRequest(request, response, body);
+          } catch (error) {
+            log.write(`MCP: ${error instanceof Error ? error.message : String(error)}`);
+            if (!response.headersSent) sendJson(response, 500, { jsonrpc: "2.0", error: { code: -32603, message: "Internal server error" }, id: null });
+          }
+          return;
+        }
+        sendJson(response, 404, { error: "not found" });
+      } catch (error) {
+        sendJson(response, 400, { error: error instanceof Error ? error.message : String(error) });
+      }
+    });
+    const daemonRef = new WeatherPingDaemon(config, wired, scheduler, http, clock);
+    await new Promise<void>((resolveListen, reject) => {
+      http.once("error", reject);
+      http.listen(config.server.port, config.server.host, () => {
+        http.off("error", reject);
+        resolveListen();
+      });
+    });
+    scheduler.start();
+    return daemonRef;
+  }
+
+  get service(): WeatherPingService { return this.wired.service; }
+  address(): AddressInfo { return this.http.address() as AddressInfo; }
+
+  stop(): Promise<void> {
+    if (this.stopPromise) return this.stopPromise;
+    this.stopping = true;
+    this.wired.service.beginDispose();
+    const drained = this.scheduler.stop();
+    const closed = new Promise<void>((resolveClose) => {
+      this.http.close(() => resolveClose());
+      this.http.closeIdleConnections();
+    });
+    this.stopPromise = Promise.all([drained, closed]).then(() => {
+      this.unsubscribers.forEach((unsubscribe) => unsubscribe());
+    });
+    return this.stopPromise;
+  }
+}
+

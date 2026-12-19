@@ -1,0 +1,92 @@
+location:
+  name: 示例小区
+  latitude: 31.2304
+  longitude: 121.4737
+  timeZone: Asia/Shanghai
+
+storage:
+  dataDir: ./data
+
+scheduler:
+  pollSeconds: 30
+  idlePollSeconds: 300
+
+sources:
+  - id: home-rain
+    enabled: true
+    type: http-ingest
+    kind: device
+    role: observation
+    priority: 1
+    provides: [is_precipitating, precipitation_rate, wind_speed]
+    staleAfterMinutes: 15
+    observationSpanMinutes: 5
+    precipitationWetThreshold: 0
+    trustServerClock: true
+    tokenEnv: WEATHERPING_HOME_RAIN_TOKEN
+    # 累计雨量计可启用差分；归零只重置基线，不产生负雨强。
+    # options:
+    #   cumulative: { field: cumulative_precipitation_mm, target: precipitation_rate }
+
+  - id: open-meteo
+    enabled: true
+    type: open-meteo
+    kind: api
+    role: forecast
+    priority: 10
+    provides:
+      [temperature, apparent_temperature, humidity, precipitation_rate,
+       precipitation_probability, precipitation_amount_1h, snowfall_rate,
+       cloud_cover, wind_speed, wind_gust, wind_direction, pressure, visibility,
+       uv_index, weather_code, is_day, aqi_eu, aqi_us, pm2_5, pm10, o3, no2, so2, co]
+    staleAfterMinutes: 20
+    maxCallsPerDay: 2000
+
+  - id: caiyun
+    enabled: false
+    type: caiyun
+    kind: api
+    role: both
+    priority: 5
+    provides: [temperature, humidity, precipitation_rate, precipitation_probability, wind_speed, pressure, visibility, pm2_5, pm10, aqi_cn, aqi_us]
+    providesAlerts: true
+    staleAfterMinutes: 15
+    maxCallsPerDay: 1000
+    tokenEnv: WEATHERPING_CAIYUN_TOKEN
+
+notify:
+  webhooks:
+    - id: local-receiver
+      url: http://127.0.0.1:9000/weatherping
+      timeoutMs: 5000
+      # tokenEnv: WEATHERPING_WEBHOOK_TOKEN
+
+server:
+  host: 127.0.0.1
+  port: 8787
+  tokenEnv: WEATHERPING_MCP_TOKEN
+  ingestRatePerMinute: 60
+
+# 仅在 data/rules.json 第一次不存在时导入。之后请通过 MCP CRUD 修改。
+rules:
+  - id: dog-window
+    name: 遛狗窗口
+    enabled: true
+    match: all
+    triggerMode: edge
+    forMinutes: 20
+    horizonMinutes: 30
+    clearHoldMinutes: 5
+    clauses:
+      - { kind: metric, variable: precipitation_rate, op: lte, value: 0 }
+      - { kind: metric, variable: precipitation_probability, op: lt, value: 0.3 }
+      - { kind: metric, variable: temperature, op: between, value: [5, 32] }
+      - { kind: metric, variable: wind_gust, op: lt, value: 12 }
+    broadcast:
+      mode: recurring
+      leadMinutes: 10
+      confirmTicks: 2
+      cooldownMinutes: 60
+      activeHours: { start: "06:30", end: "22:00" }
+    message: "{{name}}：{{start}} 至 {{end}}，约 {{duration}} 分钟。"
+

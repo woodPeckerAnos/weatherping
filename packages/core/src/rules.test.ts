@@ -148,3 +148,21 @@ test("a new local day resets daily counters without using UTC day boundaries", (
   assert.equal(result.state.stats.notifications, 0);
 });
 
+test("an interrupted run is a new round even when its start is within ten minutes", () => {
+  const continuous = rule({
+    clauses: [{ kind: "metric", variable: "temperature", op: "gt", value: 0 }],
+    horizonMinutes: 0,
+    broadcast: { mode: "recurring", leadMinutes: 0, confirmTicks: 1, cooldownMinutes: 0 }
+  });
+  const atMinute = (minute: number, temperature: number): ReturnType<typeof resolveTimeline> => {
+    const now = at(minute);
+    return resolveTimeline([source("api", ["temperature"], { ...payload("api", { temperature }), at: now })], { now, horizonMinutes: 0 });
+  };
+  const first = evaluateRule(continuous, atMinute(0, 25), initial(), { now: NOW, location: LOCATION });
+  assert.equal(first.effects.length, 1);
+  const interrupted = evaluateRule(continuous, atMinute(1, -2), first.state, { now: at(1), location: LOCATION });
+  assert.equal(interrupted.state.phase, "idle");
+  const second = evaluateRule(continuous, atMinute(2, 25), interrupted.state, { now: at(2), location: LOCATION });
+  assert.equal(second.effects.length, 1);
+  assert.equal(second.state.phase, "firing");
+});
