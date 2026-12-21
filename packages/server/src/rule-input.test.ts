@@ -64,7 +64,7 @@ test("normalizeRuleInput fills defaults and generates a stable short slug plus h
 test("alert-only rules default confirmTicks to 1 while metric and explicit values stay independent", () => {
   const alerts = normalizeRuleInput({
     name: "暴雨台风",
-    clauses: [{ kind: "alert", types: ["rainstorm", "typhoon"], minLevel: 2 }],
+    clauses: [{ kind: "alert", types: ["暴雨", "台风"], minLevel: 2 }],
     broadcast: { mode: "once", expiresAt: "2027-01-01T00:00:00Z" }
   });
   assert.equal(alerts.broadcast.confirmTicks, 1);
@@ -172,4 +172,6 @@ test("RULE_TOOL_DESCRIPTION contains variable advice and three compact examples"
   assert.match(RULE_TOOL_DESCRIPTION, /遛狗：\{"name"/);
   assert.match(RULE_TOOL_DESCRIPTION, /高温：\{"name"/);
   assert.match(RULE_TOOL_DESCRIPTION, /暴雨\/台风：\{"name"/);
+  assert.match(RULE_TOOL_DESCRIPTION, /types":\["暴雨","台风"\]/);
+  assert.doesNotMatch(RULE_TOOL_DESCRIPTION, /rainstorm|typhoon/);
 });

@@ -236,7 +236,7 @@ function validateClause(value: unknown, index: number): void {
     if (clause.types !== undefined &&
         (!Array.isArray(clause.types) || clause.types.length === 0 ||
           clause.types.some((type) => typeof type !== "string" || type.trim().length === 0))) {
-      fail(`${path}.types 必须是非空字符串数组`, "省略 types 以匹配所有预警类型，或填写如 [\"rainstorm\",\"typhoon\"]", `${path}.types`);
+      fail(`${path}.types 必须是非空字符串数组`, "省略 types 以匹配所有预警类型；彩云数据源可填写如 [\"暴雨\",\"台风\"]，其他数据源使用其实际类型原文", `${path}.types`);
     }
     if (clause.minLevel !== undefined &&
         (typeof clause.minLevel !== "number" || !Number.isInteger(clause.minLevel) || clause.minLevel < 1 || clause.minLevel > 4)) {
@@ -342,11 +342,11 @@ export function ruleWarnings(rule: Rule): string[] {
 
 const DOG_EXAMPLE = '{"name":"遛狗窗口","clauses":[{"kind":"metric","variable":"precipitation_rate","op":"lte","value":0.2},{"kind":"metric","variable":"wind_speed","op":"lte","value":8},{"kind":"metric","variable":"temperature","op":"between","value":[5,32]}],"forMinutes":20,"horizonMinutes":60,"broadcast":{"leadMinutes":10}}';
 const HEAT_EXAMPLE = '{"name":"高温提醒","clauses":[{"kind":"metric","variable":"temperature","op":"gte","value":35}],"forMinutes":30,"horizonMinutes":120,"broadcast":{"leadMinutes":15,"cooldownMinutes":180}}';
-const STORM_EXAMPLE = '{"name":"暴雨/台风预警","clauses":[{"kind":"alert","types":["rainstorm","typhoon"],"minLevel":2}],"broadcast":{"mode":"once","cooldownMinutes":0}}';
+const STORM_EXAMPLE = '{"name":"暴雨/台风预警","clauses":[{"kind":"alert","types":["暴雨","台风"],"minLevel":2}],"broadcast":{"mode":"once","cooldownMinutes":0}}';
 
 export const RULE_TOOL_DESCRIPTION = `创建或替换确定性天气规则；局部修改请用 weatherping_rule_patch。极简创建只需 name 和非空 clauses；id 缺省时稳定生成。默认 enabled=true、match=all、triggerMode=state、forMinutes/horizonMinutes/clearHoldMinutes=0；broadcast 默认 recurring、leadMinutes=0、cooldownMinutes=60，metric 规则 confirmTicks=2，全 alert 规则未显式设置时为 1。
 变量速查：温度 temperature、apparent_temperature、dew_point；湿度 humidity；降水 precipitation_rate、precipitation_probability（0–1）、precipitation_amount_1h、snowfall_rate、is_precipitating；云/风 cloud_cover、wind_speed、wind_gust、wind_direction；其他 pressure、visibility、uv_index、is_day、weather_code、alert_level；空气质量 aqi_cn、aqi_us、aqi_eu、pm2_5、pm10、o3、no2、so2、co。
-metric 运算符：lt/lte/gt/gte/eq 的 value 为数值，between 为 [下限,上限]，in 为非空数值数组。alert 可用 types（类型由数据源决定）、minLevel（1–4）、source 过滤。activeHours 使用 HH:mm。
+metric 运算符：lt/lte/gt/gte/eq 的 value 为数值，between 为 [下限,上限]，in 为非空数值数组；agg 可用 min/max/avg/integrate。alert 可用 types（类型由数据源决定；彩云实际产出中文，例如 暴雨、台风）、minLevel（1–4）、source 过滤。activeHours 使用 HH:mm。
 短临建议：优先 precipitation_rate<=0.2，并按场景搭配 wind_speed 与温度；wind_gust 的预报可用性和稳定性较差，慎用。<=0 过于严格，容易受迹量降水影响，非确有需要请用 precipitation_rate<=0.2。horizonMinutes>0 时应让 forMinutes+leadMinutes<horizonMinutes。
 三个紧凑 JSON 示例：
 遛狗：${DOG_EXAMPLE}

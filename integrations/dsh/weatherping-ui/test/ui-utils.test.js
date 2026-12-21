@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import en from '../locale/en.json' with { type: 'json' };
 import {
-  SseParser, STREAM_PATH, callWeatherApi, compactNotification, dryRunCard, namespaceSvg,
-  orbTransitionDelay, projectSessionRows, resolveOrbState, subscribeWeather,
+  SseParser, STREAM_PATH, VARIABLE_METADATA, callWeatherApi, compactNotification, dryRunCard,
+  formatAlertClause, formatMetricClause, formatTimeWindow, formatVariableValue, namespaceSvg,
+  orbTransitionDelay, phaseLabel, projectSessionRows, resolveOrbState, subscribeWeather,
 } from '../lib/ui-utils.js';
 
 const snapshot = {
@@ -77,7 +78,7 @@ const rule = {
 test('upsert and patch results project to a three-line confirmation card', () => {
   const card = dryRunCard({ ok: true, rule, warnings: [], trial: { assessment: false, degraded: false } });
   assert.equal(card.name, '突雨关窗');
-  assert.match(card.condition, /未来 60 分钟内.*降水强度.*0.2/);
+  assert.equal(card.condition, '降水强度 ≥ 0.2 mm/h');
   assert.equal(card.verdict, '试算：当前未命中 · 无视野警告');
   assert.equal(dryRunCard({ ok: true, deleted: true }), null);
 });
@@ -85,8 +86,64 @@ test('upsert and patch results project to a three-line confirmation card', () =>
 test('dry-run cards use the DSH locale service for conditions and verdicts', () => {
   const translate = (key, params = {}) => en.ui[key].replace(/\{(\w+)\}/g, (match, name) => String(params[name] ?? match));
   const card = dryRunCard({ ok: true, rule, warnings: [], trial: { assessment: false, degraded: false } }, translate);
-  assert.match(card.condition, /Within 60 minutes: Precipitation rate/);
+  assert.equal(card.condition, 'Precipitation rate ≥ 0.2 mm/h');
   assert.equal(card.verdict, 'Trial: Currently not met · No horizon warnings');
+});
+
+test('29 display metadata entries cover every core variable and alert types without generic fallbacks', () => {
+  const samples = {
+    temperature: 20, apparent_temperature: 21.2, dew_point: 12, humidity: 65,
+    precipitation_rate: 0.2, precipitation_probability: 0.256, precipitation_amount_1h: 3.2,
+    snowfall_rate: 1.5, is_precipitating: 1, cloud_cover: 80, wind_speed: 8,
+    wind_gust: 13, wind_direction: 180, pressure: 1012, visibility: 12.5, uv_index: 6,
+    aqi_cn: 82, aqi_us: 91, aqi_eu: 54, pm2_5: 35.5, pm10: 80,
+    o3: 120, no2: 40, so2: 8, co: 900, is_day: 1, weather_code: 61, alert_level: 2,
+    alert_type: 'rainstorm',
+  };
+  assert.deepEqual(Object.keys(VARIABLE_METADATA), Object.keys(samples));
+  assert.equal(Object.keys(VARIABLE_METADATA).length, 29);
+  for (const [variable, metadata] of Object.entries(VARIABLE_METADATA)) {
+    const output = variable === 'alert_type'
+      ? formatVariableValue(variable, samples[variable])
+      : formatMetricClause({ kind: 'metric', variable, op: 'eq', value: samples[variable] });
+    assert.ok(!output.includes('天气指标'), variable);
+    assert.ok(!output.includes('undefined'), variable);
+    if (variable !== 'alert_type') assert.ok(output.includes(metadata.label), `${variable}: ${output}`);
+  }
+  assert.equal(formatVariableValue('temperature', 20), '20 °C');
+  assert.equal(formatVariableValue('humidity', 65), '65%');
+  assert.equal(formatVariableValue('precipitation_probability', 0.256), '26%');
+  assert.equal(formatVariableValue('o3', 120), '120 µg/m³');
+});
+
+test('enum values, direction, WMO codes and historical alert types use semantic labels', () => {
+  assert.equal(formatMetricClause({ variable: 'is_precipitating', op: 'eq', value: 1 }), '降水状态 正在降水');
+  assert.equal(formatMetricClause({ variable: 'is_precipitating', op: 'eq', value: 0 }), '降水状态 无降水');
+  assert.equal(formatVariableValue('is_day', 1), '白天');
+  assert.equal(formatVariableValue('is_day', 0), '夜间');
+  assert.equal(formatVariableValue('wind_direction', 0), '0°（北）');
+  assert.equal(formatVariableValue('wind_direction', 225), '225°（西南）');
+  assert.equal(formatVariableValue('wind_direction', 360), '360°（北）');
+  assert.equal(formatVariableValue('weather_code', 95), '雷暴');
+  assert.equal(formatVariableValue('weather_code', 42), '代码 42');
+  assert.deepEqual([0, 1, 2, 3, 4].map((level) => formatVariableValue('alert_level', level)), ['无预警', '蓝色', '黄色', '橙色', '红色']);
+  assert.equal(formatAlertClause({ kind: 'alert', types: ['rainstorm', 'typhoon', '自定义'], minLevel: 2 }), '暴雨、台风、自定义预警 ≥ 黄色');
+});
+
+test('operators, aggregation and source annotations produce precise conditions', () => {
+  assert.equal(formatMetricClause({ variable: 'temperature', op: 'between', value: [5, 32] }), '气温 介于 5–32 °C');
+  assert.equal(formatMetricClause({ variable: 'is_day', op: 'in', value: [0, 1] }), '昼夜 属于 夜间、白天');
+  assert.equal(formatMetricClause({ variable: 'precipitation_rate', op: 'gte', value: 0.2, agg: 'integrate', source: 'home-rain' }), '累计降水强度 ≥ 0.2 mm/h（home-rain）');
+  assert.equal(formatMetricClause({ variable: 'temperature', op: 'gte', value: 35, agg: 'max' }), '最高气温 ≥ 35 °C');
+  assert.equal(formatMetricClause({ variable: 'humidity', op: 'lte', value: 60, agg: 'min' }), '最低相对湿度 ≤ 60%');
+  assert.equal(formatMetricClause({ variable: 'wind_speed', op: 'lt', value: 3, agg: 'avg' }), '平均风速 < 3 m/s');
+});
+
+test('phase labels and location-time-zone windows cover all six states and cross-day ranges', () => {
+  assert.deepEqual(['idle', 'pending', 'announced', 'firing', 'done', 'expired'].map((phase) => phaseLabel(phase)), ['待机', '确认中', '已播报', '命中中', '已完成', '已过期']);
+  assert.equal(formatTimeWindow({ start: '2026-12-22T01:00:00Z', end: '2026-12-22T02:30:00Z' }, 'Asia/Shanghai'), '09:00–10:30');
+  assert.equal(formatTimeWindow({ start: '2026-12-22T15:30:00Z', end: '2026-12-22T16:30:00Z' }, 'Asia/Shanghai'), '12-22 23:30–12-23 00:30');
+  assert.equal(formatTimeWindow({ start: '2026-07-01T13:00:00Z', end: '2026-07-01T14:00:00Z' }, 'America/New_York'), '09:00–10:00');
 });
 
 test('weather drawer folds durable messages and pairs tool calls with results', () => {

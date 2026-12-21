@@ -152,24 +152,71 @@ export async function callWeatherApi({ path, body = {}, fetcher = fetch }) {
   return payload;
 }
 
-const VARIABLE_LABELS = {
-  temperature: '温度', apparent_temperature: '体感温度', humidity: '湿度',
-  precipitation_rate: '降水强度', precipitation_probability: '降水概率', precipitation_amount_1h: '1 小时降水量',
-  snowfall_rate: '降雪强度', is_precipitating: '降水', cloud_cover: '云量', wind_speed: '风速',
-  wind_gust: '阵风', visibility: '能见度', pressure: '气压', uv_index: '紫外线', alert_level: '预警级别',
-};
 const OPERATOR_LABELS = { lt: '<', lte: '≤', gt: '>', gte: '≥', eq: '=', between: '介于', in: '属于' };
+
+/**
+ * The 28 core VariableIds plus alert_type, a display-only entry for alert
+ * clauses. alert_type is intentionally not accepted as a metric by the core.
+ */
+export const VARIABLE_METADATA = Object.freeze({
+  temperature: { label: '气温', unit: '°C', format: 'number' },
+  apparent_temperature: { label: '体感温度', unit: '°C', format: 'number' },
+  dew_point: { label: '露点温度', unit: '°C', format: 'number' },
+  humidity: { label: '相对湿度', unit: '%', format: 'number' },
+  precipitation_rate: { label: '降水强度', unit: 'mm/h', format: 'number' },
+  precipitation_probability: { label: '降水概率', unit: '%', format: 'probability' },
+  precipitation_amount_1h: { label: '1小时降水量', unit: 'mm', format: 'number' },
+  snowfall_rate: { label: '降雪强度', unit: 'cm/h', format: 'number' },
+  is_precipitating: { label: '降水状态', unit: '', format: 'precipitating' },
+  cloud_cover: { label: '云量', unit: '%', format: 'number' },
+  wind_speed: { label: '风速', unit: 'm/s', format: 'number' },
+  wind_gust: { label: '阵风', unit: 'm/s', format: 'number' },
+  wind_direction: { label: '风向', unit: '°', format: 'direction' },
+  pressure: { label: '气压', unit: 'hPa', format: 'number' },
+  visibility: { label: '能见度', unit: 'km', format: 'number' },
+  uv_index: { label: '紫外线指数', unit: '', format: 'number' },
+  aqi_cn: { label: '中国 AQI', unit: '', format: 'integer' },
+  aqi_us: { label: '美国 AQI', unit: '', format: 'integer' },
+  aqi_eu: { label: '欧洲 AQI', unit: '', format: 'integer' },
+  pm2_5: { label: 'PM2.5', unit: 'µg/m³', format: 'number' },
+  pm10: { label: 'PM10', unit: 'µg/m³', format: 'number' },
+  o3: { label: '臭氧 (O₃)', unit: 'µg/m³', format: 'number' },
+  no2: { label: '二氧化氮 (NO₂)', unit: 'µg/m³', format: 'number' },
+  so2: { label: '二氧化硫 (SO₂)', unit: 'µg/m³', format: 'number' },
+  co: { label: '一氧化碳 (CO)', unit: 'µg/m³', format: 'number' },
+  is_day: { label: '昼夜', unit: '', format: 'dayNight' },
+  weather_code: { label: '天气代码', unit: '', format: 'weatherCode' },
+  alert_level: { label: '预警级别', unit: '', format: 'alertLevel' },
+  alert_type: { label: '预警类型', unit: '', format: 'alertType' },
+});
+
+const WMO_LABELS = {
+  0: '晴', 1: '大部晴朗', 2: '局部多云', 3: '阴', 45: '雾', 48: '冻雾',
+  51: '小毛毛雨', 53: '毛毛雨', 55: '大毛毛雨', 56: '冻毛毛雨', 57: '强冻毛毛雨',
+  61: '小雨', 63: '中雨', 65: '大雨', 66: '冻雨', 67: '强冻雨',
+  71: '小雪', 73: '中雪', 75: '大雪', 77: '雪粒',
+  80: '小阵雨', 81: '阵雨', 82: '强阵雨', 85: '小阵雪', 86: '大阵雪',
+  95: '雷暴', 96: '雷暴伴小冰雹', 99: '雷暴伴冰雹',
+};
+const DIRECTION_LABELS = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'];
+const DIRECTION_KEYS = ['directionNorth', 'directionNortheast', 'directionEast', 'directionSoutheast', 'directionSouth', 'directionSouthwest', 'directionWest', 'directionNorthwest'];
+const ALERT_LEVEL_KEYS = ['alertLevel0', 'alertLevel1', 'alertLevel2', 'alertLevel3', 'alertLevel4'];
+const ALERT_LEVEL_LABELS = ['无预警', '蓝色', '黄色', '橙色', '红色'];
+const ALERT_TYPE_LABELS = { rainstorm: '暴雨', typhoon: '台风' };
+const ALERT_TYPE_KEYS = { rainstorm: 'alertTypeRainstorm', typhoon: 'alertTypeTyphoon' };
+const PHASE_KEYS = { idle: 'phaseIdle', pending: 'phasePending', announced: 'phaseAnnounced', firing: 'phaseFiring', done: 'phaseDone', expired: 'phaseExpired' };
+const PHASE_ZH = { idle: '待机', pending: '确认中', announced: '已播报', firing: '命中中', done: '已完成', expired: '已过期' };
 const CARD_ZH = {
   currentConditions: '当前', futureConditions: '未来 {minutes} 分钟内', weatherMetric: '天气指标',
   joinOr: ' 或 ', joinAnd: ' 且 ',
-  alertCondition: '{types}预警 ≥ {minLevel} 级', between: '介于', in: '属于',
+  alertCondition: '{types}预警 ≥ {minLevel}', alertConditionAnyLevel: '{types}预警',
+  anyAlertType: '任意', between: '介于', in: '属于', listSeparator: '、',
+  aggMin: '最低', aggMax: '最高', aggAvg: '平均', aggIntegrate: '累计', sourceAnnotation: '（{source}）',
+  precipitating: '正在降水', notPrecipitating: '无降水', day: '白天', night: '夜间',
+  weatherCodeUnknown: '代码 {code}',
   waitingLocation: '待设置地点后试算', savedNoTrial: '已保存 · 暂无试算', degraded: '数据降级 · 请检查来源',
   currentMet: '当前命中', currentUnmet: '当前未命中', currentUnknown: '当前数据不足',
   trialResult: '试算：{verdict} · {warnings}', noWarnings: '无视野警告', warningCount: '{count} 条视野警告',
-  temperature: '温度', apparent_temperature: '体感温度', humidity: '湿度', precipitation_rate: '降水强度',
-  precipitation_probability: '降水概率', precipitation_amount_1h: '1 小时降水量', snowfall_rate: '降雪强度',
-  is_precipitating: '降水', cloud_cover: '云量', wind_speed: '风速', wind_gust: '阵风', visibility: '能见度',
-  pressure: '气压', uv_index: '紫外线', alert_level: '预警级别',
 };
 
 function cardText(t, key, params = {}) {
@@ -178,17 +225,141 @@ function cardText(t, key, params = {}) {
   return template.replace(/\{(\w+)\}/g, (match, name) => name in params ? String(params[name]) : match);
 }
 
+function localized(t, key, fallback) {
+  return t ? cardText(t, key) : fallback;
+}
+
+function numberText(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return String(value);
+  const rounded = Number.isInteger(value) ? value : Number(value.toFixed(2));
+  return String(Object.is(rounded, -0) ? 0 : rounded);
+}
+
+function withUnit(text, unit) {
+  if (!unit) return text;
+  return unit === '%' || unit === '°' ? `${text}${unit}` : `${text} ${unit}`;
+}
+
+function scalarValue(variable, value, t) {
+  const metadata = VARIABLE_METADATA[variable];
+  if (!metadata) return { text: String(value), unit: '' };
+  if (metadata.format === 'alertType') {
+    const key = ALERT_TYPE_KEYS[value];
+    return { text: key ? localized(t, key, ALERT_TYPE_LABELS[value]) : String(value), unit: '' };
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value)) return { text: String(value), unit: metadata.unit };
+  if (metadata.format === 'probability') return { text: String(Math.round(value * 100)), unit: '%' };
+  if (metadata.format === 'precipitating' && (value === 0 || value === 1)) {
+    return { text: localized(t, value === 1 ? 'precipitating' : 'notPrecipitating', CARD_ZH[value === 1 ? 'precipitating' : 'notPrecipitating']), unit: '' };
+  }
+  if (metadata.format === 'dayNight' && (value === 0 || value === 1)) {
+    return { text: localized(t, value === 1 ? 'day' : 'night', CARD_ZH[value === 1 ? 'day' : 'night']), unit: '' };
+  }
+  if (metadata.format === 'direction') {
+    const index = Math.floor((((value % 360) + 360) % 360 + 22.5) / 45) % 8;
+    const direction = localized(t, DIRECTION_KEYS[index], DIRECTION_LABELS[index]);
+    return { text: `${withUnit(numberText(value), metadata.unit)}（${direction}）`, unit: '' };
+  }
+  if (metadata.format === 'weatherCode') {
+    const code = Math.round(value);
+    const text = Object.hasOwn(WMO_LABELS, code)
+      ? localized(t, `weatherCode${code}`, WMO_LABELS[code])
+      : cardText(t, 'weatherCodeUnknown', { code: numberText(value) });
+    return { text, unit: '' };
+  }
+  if (metadata.format === 'alertLevel' && Number.isInteger(value) && value >= 0 && value <= 4) {
+    return { text: localized(t, ALERT_LEVEL_KEYS[value], ALERT_LEVEL_LABELS[value]), unit: '' };
+  }
+  return { text: numberText(metadata.format === 'integer' ? Math.round(value) : value), unit: metadata.unit };
+}
+
+export function formatVariableValue(variable, value, t) {
+  const scalar = scalarValue(variable, value, t);
+  return withUnit(scalar.text, scalar.unit);
+}
+
+export function formatAlertLevel(value, t) {
+  return formatVariableValue('alert_level', value, t);
+}
+
+export function phaseLabel(phase, t) {
+  return PHASE_KEYS[phase] ? localized(t, PHASE_KEYS[phase], PHASE_ZH[phase]) : String(phase || '');
+}
+
+export function formatMetricClause(clause, t) {
+  const metadata = VARIABLE_METADATA[clause.variable];
+  const label = metadata ? (t ? cardText(t, clause.variable) : metadata.label) : String(clause.variable || cardText(t, 'weatherMetric'));
+  const aggregation = { min: 'aggMin', max: 'aggMax', avg: 'aggAvg', integrate: 'aggIntegrate' }[clause.agg];
+  const prefix = aggregation ? cardText(t, aggregation) : '';
+  const source = clause.source ? cardText(t, 'sourceAnnotation', { source: clause.source }) : '';
+  const operator = clause.op === 'between' || clause.op === 'in' ? cardText(t, clause.op) : OPERATOR_LABELS[clause.op] || clause.op;
+  if (clause.variable === 'is_precipitating' && clause.op === 'eq' && (clause.value === 0 || clause.value === 1)) {
+    return `${prefix}${label} ${formatVariableValue(clause.variable, clause.value, t)}${source}`;
+  }
+  if ((clause.op === 'between' || clause.op === 'in') && Array.isArray(clause.value)) {
+    const values = clause.value.map((value) => scalarValue(clause.variable, value, t));
+    const separator = clause.op === 'between' ? '–' : cardText(t, 'listSeparator');
+    const unit = values[0]?.unit || metadata?.unit || '';
+    return `${prefix}${label} ${operator} ${withUnit(values.map((value) => value.text).join(separator), unit)}${source}`;
+  }
+  return `${prefix}${label} ${operator} ${formatVariableValue(clause.variable, clause.value, t)}${source}`;
+}
+
+export function formatAlertClause(clause, t) {
+  const types = clause.types?.length
+    ? clause.types.map((type) => formatVariableValue('alert_type', type, t)).join(cardText(t, 'listSeparator'))
+    : cardText(t, 'anyAlertType');
+  const text = clause.minLevel === undefined
+    ? cardText(t, 'alertConditionAnyLevel', { types })
+    : cardText(t, 'alertCondition', { types, minLevel: formatAlertLevel(clause.minLevel, t) });
+  return `${text}${clause.source ? cardText(t, 'sourceAnnotation', { source: clause.source }) : ''}`;
+}
+
 export function naturalCondition(rule, t) {
   const clauses = (rule.clauses || []).map((clause) => {
-    if (clause.kind === 'alert') return cardText(t, 'alertCondition', { types: clause.types?.join('/') || cardText(t, 'weatherMetric'), minLevel: clause.minLevel || 1 });
-    const variable = cardText(t, clause.variable in CARD_ZH || VARIABLE_LABELS[clause.variable] ? clause.variable : 'weatherMetric');
-    const value = Array.isArray(clause.value) ? clause.value.join('–') : clause.value;
-    const operator = clause.op === 'between' || clause.op === 'in' ? cardText(t, clause.op) : OPERATOR_LABELS[clause.op] || clause.op;
-    return `${variable} ${operator} ${value}`;
+    return clause.kind === 'alert' ? formatAlertClause(clause, t) : formatMetricClause(clause, t);
   });
-  const horizon = rule.horizonMinutes > 0 ? cardText(t, 'futureConditions', { minutes: rule.horizonMinutes }) : cardText(t, 'currentConditions');
-  const hours = rule.broadcast?.activeHours ? ` · ${rule.broadcast.activeHours.start}–${rule.broadcast.activeHours.end}` : '';
-  return `${horizon}${clauses.join(rule.match === 'any' ? cardText(t, 'joinOr') : cardText(t, 'joinAnd'))}${hours}`;
+  return clauses.join(rule.match === 'any' ? cardText(t, 'joinOr') : cardText(t, 'joinAnd'));
+}
+
+function dateParts(date, timeZone, options) {
+  const formatter = new Intl.DateTimeFormat('en-GB', { timeZone, ...options });
+  return Object.fromEntries(formatter.formatToParts(date).filter((part) => part.type !== 'literal').map((part) => [part.type, part.value]));
+}
+
+function safeDateParts(date, timeZone, options) {
+  try { return dateParts(date, timeZone || 'Asia/Shanghai', options); }
+  catch { return dateParts(date, 'Asia/Shanghai', options); }
+}
+
+function validDate(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+/** Same-day HH:mm–HH:mm; cross-day windows carry an unambiguous MM-DD on both ends. */
+export function formatTimeWindow(window, timeZone = 'Asia/Shanghai') {
+  const start = validDate(window?.start);
+  const end = validDate(window?.end);
+  if (!start || !end) return '—';
+  const timeOptions = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+  const dayOptions = { year: 'numeric', month: '2-digit', day: '2-digit' };
+  const startTime = safeDateParts(start, timeZone, timeOptions);
+  const endTime = safeDateParts(end, timeZone, timeOptions);
+  const startDay = safeDateParts(start, timeZone, dayOptions);
+  const endDay = safeDateParts(end, timeZone, dayOptions);
+  const startClock = `${startTime.hour}:${startTime.minute}`;
+  const endClock = `${endTime.hour}:${endTime.minute}`;
+  const sameDay = startDay.year === endDay.year && startDay.month === endDay.month && startDay.day === endDay.day;
+  if (sameDay) return `${startClock}–${endClock}`;
+  return `${startDay.month}-${startDay.day} ${startClock}–${endDay.month}-${endDay.day} ${endClock}`;
+}
+
+export function formatLocalDateTime(value, timeZone = 'Asia/Shanghai') {
+  const date = validDate(value);
+  if (!date) return String(value || '—');
+  const parts = safeDateParts(date, timeZone, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
 }
 
 export function dryRunCard(payload, t) {
