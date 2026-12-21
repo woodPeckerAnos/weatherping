@@ -5,7 +5,7 @@ import {
   DaemonError, callDaemonTool, daemonBaseUrl, officePresetRules, resolveDaemonConfig,
 } from '../lib/daemon.js';
 
-const daemon = { mcpUrl: 'http://127.0.0.1:8787/mcp', baseUrl: 'http://127.0.0.1:8787', token: 'secret' };
+const daemon = { mcpUrl: 'http://127.0.0.1:8790/mcp', baseUrl: 'http://127.0.0.1:8790', token: 'secret' };
 
 function route(routes, path, method) {
   const found = routes.find((candidate) => candidate.path === path && candidate.methods.includes(method));
@@ -25,7 +25,7 @@ function toolResult(value, isError = false) {
 
 test('one environment variable resolves the daemon address and keeps the token on the Host', () => {
   assert.deepEqual(resolveDaemonConfig({}, {}), {
-    mcpUrl: 'http://127.0.0.1:8787/mcp', baseUrl: 'http://127.0.0.1:8787', token: '',
+    mcpUrl: 'http://127.0.0.1:8790/mcp', baseUrl: 'http://127.0.0.1:8790', token: '',
   });
   assert.deepEqual(resolveDaemonConfig({}, { WEATHERPING_MCP_URL: 'http://localhost:9999/mcp?x=1', WEATHERPING_MCP_TOKEN: 'env' }), {
     mcpUrl: 'http://localhost:9999/mcp?x=1', baseUrl: 'http://localhost:9999', token: 'env',
@@ -71,7 +71,7 @@ test('the stream route relays daemon SSE with the Host token and never exposes i
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type') ?? '', /text\/event-stream/);
   assert.equal(await response.text(), 'event: ready\ndata: {}\n\n');
-  assert.equal(seen.url, 'http://127.0.0.1:8787/v1/notifications/stream');
+  assert.equal(seen.url, 'http://127.0.0.1:8790/v1/notifications/stream');
   assert.equal(seen.init.headers.authorization, 'Bearer secret');
   assert.equal(JSON.stringify([...response.headers.keys()]).includes('authorization'), false);
 

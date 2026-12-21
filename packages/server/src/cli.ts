@@ -12,7 +12,7 @@ function argument(args: readonly string[], name: string): string | undefined {
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   if (command === "stdio-proxy") {
-    const url = argument(args, "--url") ?? "http://127.0.0.1:8787/mcp";
+    const url = argument(args, "--url") ?? "http://127.0.0.1:8790/mcp";
     const token = process.env.WEATHERPING_MCP_TOKEN;
     const proxy = await startStdioProxy(url, token);
     await new Promise<void>((resolve) => {

@@ -142,9 +142,12 @@ window.__ModuleLoader__.load({
       const cold = !snapshot.configured || rules.length === 0;
       const temperature = snapshot.condition.tempC;
       const anchorRect = anchorRef.current?.getBoundingClientRect();
-      const available = (anchorRect?.top ?? 300) < window.innerHeight * .52
-        ? window.innerHeight - (anchorRect?.bottom ?? 0) - 26
-        : (anchorRect?.top ?? 300) - 26;
+      const opensDown = (anchorRect?.top ?? 300) < window.innerHeight * .52;
+      const available = opensDown
+        ? window.innerHeight - (anchorRect?.bottom ?? 0) - 70
+        : (anchorRect?.top ?? window.innerHeight) - 70;
+      const maxHeight = Math.max(180, Math.min(available, window.innerHeight - 24));
+      const compact = available < 420;
       const sourceText = !connected ? t('reconnecting') :
         t(snapshot.sourcePrimary === 'hardware' ? 'localSource' : snapshot.sourcePrimary === 'cloud' ? 'cloudSource' : 'noSource');
       const conditionText = notification ? compactNotification(notification) : !connected ? t('offline') :
@@ -155,7 +158,7 @@ window.__ModuleLoader__.load({
       const summary = active > 0
         ? `${active} ${t('runningRules')}${rules.length > active ? ` · ${t('total')} ${rules.length}` : ''}`
         : t('allPaused');
-      return h('section', { className: 'wp-popover', 'aria-label': t('glance'), style: { maxHeight: `${Math.max(250, available)}px` } },
+      return h('section', { className: `wp-popover${compact ? ' is-compact' : ''}`, 'aria-label': t('glance'), style: { maxHeight: `${Math.floor(maxHeight)}px` } },
         h('div', { className: 'wp-pop-hero' },
           h('div', { className: 'wp-pop-hero-main' },
             h(Artwork, { state: orbState, className: 'wp-pop-orb' }),
@@ -239,7 +242,7 @@ window.__ModuleLoader__.load({
         h('span', { className: 'wp-feedback-tag' }, row.tag));
     }
 
-    function WeatherSessionDrawer({ rows, sending, error, input, setInput, onSend, onClose, engine, onToggle, rulesPending, controlError, t }) {
+    function WeatherSessionDrawer({ rows, sending, error, input, setInput, onSend, onClose, engine, onToggle, rulesPending, controlError, modelLabel, t }) {
       const bodyRef = useRef(null);
       const inputRef = useRef(null);
       const followOutput = useRef(true);
@@ -259,8 +262,9 @@ window.__ModuleLoader__.load({
       useEffect(() => { if (!sending) inputRef.current?.focus(); }, [sending]);
       return h('aside', { className: 'wp-weather-drawer', 'aria-label': t('sessionTitle') },
         h('header', { className: 'wp-drawer-head' },
-          h('div', null, h('div', { className: 'wp-drawer-title' }, t('sessionTitle')), h('div', { className: 'wp-drawer-sub' }, t('sessionSub'))),
-          h('button', { type: 'button', className: 'wp-link-subtle', onClick: onClose }, t('collapse'))),
+          h('div', null, h('div', { className: 'wp-drawer-title' }, t('sessionTitle')), h('div', { className: 'wp-drawer-sub' }, t('sessionSub')),
+            modelLabel ? h('div', { className: 'wp-drawer-model', title: modelLabel }, t('sameModel', { model: modelLabel })) : null),
+          h('button', { type: 'button', className: 'wp-link-subtle wp-drawer-close', 'aria-label': t('collapse'), onClick: onClose }, t('collapse'))),
         h('div', { className: 'wp-drawer-body', ref: bodyRef, onScroll: (event) => {
           const body = event.currentTarget;
           followOutput.current = body.scrollHeight - body.scrollTop - body.clientHeight < 72;
@@ -309,6 +313,7 @@ window.__ModuleLoader__.load({
       const [sessionRunning, setSessionRunning] = useState(false);
       const [sessionError, setSessionError] = useState('');
       const [drawerInput, setDrawerInput] = useState('');
+      const [weatherModel, setWeatherModel] = useState('');
       const anchorRef = useRef(null);
       const triggerRef = useRef(null);
       const dragRef = useRef(null);
@@ -490,6 +495,28 @@ window.__ModuleLoader__.load({
         try { return await pendingSession.current; } finally { pendingSession.current = null; }
       }, [ctx]);
 
+      const alignWeatherModel = useCallback(async (reference) => {
+        const mainId = ctx.uiSession?.adapter?.current?.getSnapshot?.().key;
+        if (!mainId || mainId === reference.sessionId) return;
+        const mainDirectory = ctx.modelDirectories?.directoryFor?.(mainId);
+        const weatherDirectory = ctx.modelDirectories?.directoryFor?.(reference.sessionId);
+        if (!mainDirectory || !weatherDirectory) return;
+        const state = await mainDirectory.load();
+        const selection = state.current;
+        if (!selection) return;
+        const model = state.groups?.flatMap((group) => group.models).find((candidate) => candidate.id === selection.model);
+        const effort = model?.reasoning?.efforts?.find((candidate) => candidate.id === selection.reasoningEffort)?.name || selection.reasoningEffort;
+        const label = `${model?.name || selection.model}${effort ? ` · ${effort}` : ''}`;
+        const current = (await weatherDirectory.load()).current;
+        if (sameModelSelection(current, selection)) { setWeatherModel(label); return; }
+        const result = await weatherDirectory.select(selection);
+        if (!result.ok) {
+          const message = result.error?.message || result.error?.code || 'selectModel failed';
+          throw new Error(t('modelSyncFailed', { message }));
+        }
+        setWeatherModel(label);
+      }, [ctx, t]);
+
       const refreshRows = useCallback((reference) => {
         try {
           setRows(projectSessionRows(reference.binding.eventSource.getSnapshot().entries, t, snapshotRef.current));
@@ -531,6 +558,7 @@ window.__ModuleLoader__.load({
         try {
           const reference = await ensureSession();
           attachSession(reference);
+          await alignWeatherModel(reference);
           remoteValue(await reference.binding.session.prompt([{ type: 'text', text: prompt }], 'queue'));
         } catch (error) {
           setSessionError(error instanceof Error ? error.message : String(error));
@@ -542,6 +570,7 @@ window.__ModuleLoader__.load({
         setPopoverOpen(false);
         setDrawerOpen(true);
         setSessionError('');
+        setWeatherModel('');
         if (prompt?.trim()) {
           await sendWeather(prompt);
           return;
@@ -549,6 +578,8 @@ window.__ModuleLoader__.load({
         try {
           const reference = await ensureSession();
           attachSession(reference);
+          try { await alignWeatherModel(reference); }
+          catch (error) { setSessionError(error instanceof Error ? error.message : String(error)); }
         } catch (error) { setSessionError(error instanceof Error ? error.message : String(error)); }
       }, [ensureSession, attachSession, sendWeather]);
       const closeSession = useCallback(() => {
@@ -628,12 +659,12 @@ window.__ModuleLoader__.load({
         }) : null),
         drawerOpen ? h(WeatherSessionDrawer, {
           rows, sending: sending || sessionRunning, error: sessionError, input: drawerInput, setInput: setDrawerInput,
-          onSend: sendWeather, onClose: closeSession, engine: backdropEngine, onToggle, rulesPending, controlError, t,
+          onSend: sendWeather, onClose: closeSession, engine: backdropEngine, onToggle, rulesPending, controlError, modelLabel: weatherModel, t,
         }) : null);
     }
 
     return {
-      inject: ['slots', 'locale', 'sessions'],
+      inject: ['slots', 'locale', 'sessions', 'uiSession', 'modelDirectories'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register('weatherping', LOCALES), 'weatherping: dictionaries');
         const t = ctx.locale.bind('weatherping');

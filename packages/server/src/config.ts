@@ -150,7 +150,7 @@ export async function loadConfig(
   if (scheduler.pollSeconds <= 0 || scheduler.idlePollSeconds <= 0) throw new RangeError("scheduler intervals must be positive");
   const host = overrides.host ?? env.WEATHERPING_HOST ?? file.server?.host ?? "127.0.0.1";
   const environmentPort = env.WEATHERPING_PORT === undefined ? undefined : Number(env.WEATHERPING_PORT);
-  const port = validPort(overrides.port ?? environmentPort ?? file.server?.port ?? 8787);
+  const port = validPort(overrides.port ?? environmentPort ?? file.server?.port ?? 8790);
   const tokenEnv = file.server?.tokenEnv ?? "WEATHERPING_MCP_TOKEN";
   const mcpToken = tokenEnv ? env[tokenEnv] : undefined;
   if (!mcpToken && !["127.0.0.1", "localhost", "::1"].includes(host)) {

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "WeatherPing orb",
-    "description": "Adds a draggable ambient weather orb, a six-second alert pill, zero-token glance controls, and an on-demand isolated WeatherPing Session. It shares WEATHERPING_MCP_URL and WEATHERPING_MCP_TOKEN, defaults to http://127.0.0.1:8787, and requires the WeatherPing MCP bundle."
+    "description": "Adds a draggable ambient weather orb, a six-second alert pill, zero-token glance controls, and an on-demand isolated WeatherPing Session. It shares WEATHERPING_MCP_URL and WEATHERPING_MCP_TOKEN, defaults to http://127.0.0.1:8790, and requires the WeatherPing MCP bundle."
   },
   "ui": {
     "orb": "WeatherPing orb",
@@ -54,8 +54,10 @@
     "enabling": "Enabling…",
     "sessionTitle": "Weather session",
     "sessionSub": "Independent Session · weatherping-* tools only",
+    "sameModel": "Following current model · {model}",
     "collapse": "Collapse",
     "emptySession": "Set a location, create a rule, or tune a threshold. Tokens are used only when you send a message.",
+    "modelSyncFailed": "Could not sync the current conversation model: {message}",
     "thinking": "Working on the weather request",
     "send": "Send",
     "sessionPlaceholder": "Tune a rule, inspect status, or evaluate…",

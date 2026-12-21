@@ -4,7 +4,7 @@
 
 ## 启动服务
 
-默认地址为 `http://127.0.0.1:8787/mcp`：
+默认地址为 `http://127.0.0.1:8790/mcp`：
 
 ```bash
 pnpm weatherping serve
@@ -13,7 +13,7 @@ pnpm weatherping serve
 若服务已经运行，不要重复启动。可通过以下命令检查：
 
 ```bash
-curl -fsS http://127.0.0.1:8787/healthz
+curl -fsS http://127.0.0.1:8790/healthz
 ```
 
 需要更换地址时，在启动 DSH Host 前设置 `WEATHERPING_MCP_URL`。天气球 UI 与 notifier 也使用这个变量。例如：
@@ -64,7 +64,7 @@ pnpm weatherping serve --data-dir /absolute/writable/path
 确认新进程健康后再继续调试：
 
 ```bash
-curl -fsS http://127.0.0.1:8787/healthz
+curl -fsS http://127.0.0.1:8790/healthz
 ```
 
 停用 bundle 只会移除 DSH 中的 MCP 工具和资源连接，不会停止 WeatherPing，也不会删除 `snapshot.json`。

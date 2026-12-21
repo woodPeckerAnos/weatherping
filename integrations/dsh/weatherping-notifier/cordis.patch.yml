@@ -2,7 +2,7 @@
     - id: weatherping-notifier
       name: '@local/weatherping-notifier'
       config:
-        endpoint: !!js 'process.env.WEATHERPING_EVENTS_URL ?? new URL("/v1/notifications/stream", process.env.WEATHERPING_MCP_URL ?? "http://127.0.0.1:8787/mcp").href'
+        endpoint: !!js 'process.env.WEATHERPING_EVENTS_URL ?? new URL("/v1/notifications/stream", process.env.WEATHERPING_MCP_URL ?? "http://127.0.0.1:8790/mcp").href'
         tokenEnv: WEATHERPING_MCP_TOKEN
         desktop: true
         # Optional: deliver through a DSH Session and wake its Agent. This uses the model.

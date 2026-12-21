@@ -11,7 +11,7 @@ test("zero config enables open-meteo for observations and forecasts with safe de
   assert.equal(config.service.location, undefined);
   assert.equal(config.service.storage.dataDir, join(homedir(), ".weatherping"));
   assert.deepEqual(config.service.scheduler, { pollSeconds: 180, idlePollSeconds: 300 });
-  assert.deepEqual(config.server, { host: "127.0.0.1", port: 8787, tokenEnv: "WEATHERPING_MCP_TOKEN", ingestRatePerMinute: 60 });
+  assert.deepEqual(config.server, { host: "127.0.0.1", port: 8790, tokenEnv: "WEATHERPING_MCP_TOKEN", ingestRatePerMinute: 60 });
   assert.equal(config.service.sources.length, 1);
   assert.equal(config.service.sources[0]?.id, "open-meteo");
   assert.equal(config.service.sources[0]?.role, "both");

@@ -5,7 +5,7 @@ import {
   SseParser, STREAM_PATH, VARIABLE_METADATA, callWeatherApi, cardTheme, compactNotification, dryRunCard,
   evaluationCard, formatAlertClause, formatMetricClause, formatTimeWindow, formatVariableValue, namespaceSvg,
   orbTransitionDelay, phaseLabel, projectSessionRows, projectToolResult, resolveOrbState, statusCard,
-  shouldSubmitEnter, subscribeWeather, trialWindowText,
+  sameModelSelection, shouldSubmitEnter, subscribeWeather, trialWindowText,
 } from '../lib/ui-utils.js';
 
 const snapshot = {
@@ -39,6 +39,15 @@ test('Enter submission ignores active IME composition and keyCode 229', () => {
   assert.equal(shouldSubmitEnter({ key: 'Enter', isComposing: true }), false);
   assert.equal(shouldSubmitEnter({ key: 'Enter', keyCode: 229 }), false);
   assert.equal(shouldSubmitEnter({ key: ' ', isComposing: false }), false);
+});
+
+test('model selection equality includes provider, model and explicit reasoning effort', () => {
+  const selected = { provider: 'deepseek', model: 'deepseek-v4-flash', reasoningEffort: 'max' };
+  assert.equal(sameModelSelection(selected, { ...selected }), true);
+  assert.equal(sameModelSelection(selected, { ...selected, reasoningEffort: 'low' }), false);
+  assert.equal(sameModelSelection(selected, { provider: 'deepseek', model: 'deepseek-v4-flash' }), false);
+  assert.equal(sameModelSelection(selected, { ...selected, provider: 'other' }), false);
+  assert.equal(sameModelSelection(null, selected), false);
 });
 
 test('inline SVG ids and every reference are namespaced per occurrence', () => {

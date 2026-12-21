@@ -10,7 +10,7 @@ const record = (ruleId = 'rain', at = '2026-12-21T07:00:00.000Z') => ({
 });
 
 test('MCP URL is the shared source of truth for notifier daemon endpoints', () => {
-  assert.equal(daemonBaseUrl(undefined), 'http://127.0.0.1:8787');
+  assert.equal(daemonBaseUrl(undefined), 'http://127.0.0.1:8790');
   assert.equal(daemonBaseUrl('http://localhost:9999/mcp?ignored=true'), 'http://localhost:9999');
   assert.equal(notificationsUrl('http://127.0.0.1:9999/mcp'), 'http://127.0.0.1:9999/v1/notifications/stream');
   assert.equal(notificationsUrl(undefined, 'http://example.invalid/events'), 'http://example.invalid/events');

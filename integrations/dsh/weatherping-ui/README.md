@@ -10,13 +10,13 @@ pnpm build
 node packages/server/dist/cli.js serve
 ```
 
-daemon 默认位于 `http://127.0.0.1:8787`，MCP 为 `/mcp`，UI 状态为 `/v1/state`，通知与快照流为 `/v1/notifications/stream`。在 DSH 的 **Plugins → Add plugin** 中安装并启用三个同级 bundle：
+daemon 默认位于 `http://127.0.0.1:8790`，MCP 为 `/mcp`，UI 状态为 `/v1/state`，通知与快照流为 `/v1/notifications/stream`。在 DSH 的 **Plugins → Add plugin** 中安装并启用三个同级 bundle：
 
 1. `integrations/dsh/weatherping-mcp`：提供 WeatherPing MCP 工具与资源。
 2. `integrations/dsh/weatherping-ui`：提供天气球、极简浮层、天气专属 Session 与 `weatherping` preset。
 3. `integrations/dsh/weatherping-notifier`（可选）：提供 macOS/Windows 系统桌面通知。
 
-UI 与 notifier 均复用 `WEATHERPING_MCP_URL`，缺省为 `http://127.0.0.1:8787/mcp`。需要修改端口时，在启动 DSH Host 前设置同一个变量；也可通过插件配置覆盖本机地址。daemon 使用 `WEATHERPING_MCP_TOKEN` 时，UI 的 Host 半复用同一 Bearer Token。
+UI 与 notifier 均复用 `WEATHERPING_MCP_URL`，缺省为 `http://127.0.0.1:8790/mcp`。需要修改端口时，在启动 DSH Host 前设置同一个变量；也可通过插件配置覆盖本机地址。daemon 使用 `WEATHERPING_MCP_TOKEN` 时，UI 的 Host 半复用同一 Bearer Token。
 
 ## 页面如何访问 daemon
 
@@ -39,6 +39,8 @@ Bearer Token 只存在于 Host 进程，不进入浏览器、localStorage、规�
 
 `weatherping_rule_upsert` / `weatherping_rule_patch` 与 `weatherping_rules_list` 使用统一的动态大气任务卡：主题按命中/预警、降水/湿度、晴风的优先级选择，展示规则名、状态、带单位条件、非默认约束、首个达标时段、原始警告及折叠详情。列表卡结合同源快照补当前 phase，右上角开关直接经 Host 启停，不消耗 Token。`weatherping_evaluate` 生成精简试算卡，`weatherping_status` 生成系统概览卡；地点设置、启停、删除、tick 和测试通知只生成单行轻反馈。
 
+天气会话在打开与发送前会通过 DSH 的模型目录读取当前主会话的 provider/model/reasoning effort，并在不同时切到同一选择；同步失败会阻止发送并显示原因。抽屉位于宿主标题栏下方，`no-drag` 命中区与 44px 的收起按钮避免 Electron 窗口拖拽区吞掉点击。天气球浮层紧凑布局并隐藏滚动条视觉，展开全部规则不再产生内层滚动区。
+
 助手 Markdown 由零依赖渲染器转义后输出，原始 HTML 不会注入，链接仅允许 HTTP(S)，未闭合代码围栏和强调语法可安全流式显示。卡片 WebP、遮罩和可选择 DOM 前景共用同一个 `WeatherBackdropEngine`；共享 RAF 限制为 30fps，IntersectionObserver、页面可见性和 reduced-motion 会停帧，卡片卸载时注销画布。
 
 规则开关与办公预设是经 Host 的一次显式 MCP 调用，不使用模型。后台状态变化只依赖同源 SSE 的 `weather_snapshot`，没有前端 MCP 轮询。非降水/断线类天空态切换防抖 30 秒，降水、雷暴、断线与恢复立即反映。`stale` 只在 daemon 没有任何处于 `staleAfterMinutes` 有效期内的观测时为真，调度器会在源过期边界主动唤醒并推送新快照。
@@ -47,7 +49,7 @@ Bearer Token 只存在于 Host 进程，不进入浏览器、localStorage、规�
 
 “静音 1h”在浏览器记录到期时间，并通过 `/api/weatherping/mute` 调用 notifier 的 Host 服务（`weatherpingNotifier`）。静音期间不展开预警胶囊、不弹桌面通知；规则与 daemon 继续运行。显式配置的 `WEATHERPING_DSH_SESSION_ID` 会话渠道不属于桌面静音范围。再次点击可恢复；请求失败会回滚到原状态并在浮层显示原因。未安装 notifier 时静音只作用于球体。Host 重启会重置 notifier 的静音状态；已经交给操作系统的通知无法召回。
 
-天气球位置、静音到期时间与天气 Session id 使用浏览器 `localStorage`。会话消息保存在 DSH 自己的 Session 存储中。只有打开天气会话并发送提示词才消耗 Token；打开空白抽屉、查看快照、拖拽、切换规则或静音都不会发起模型请求。
+天气球位置、静音到期时间与天气 Session id 使用浏览器 `localStorage`。会话消息保存在 DSH 自己的 Session 存储中。只有打开天气会话并发送提示词才消耗 Token；打开空白抽屉、查看快照、拖拽、切换规则或静音都不会发起模型请求。daemon 缺省端口是 `8790`，全部 Host/Client 地址仍由 `WEATHERPING_MCP_URL` 覆盖。
 
 ## 开发与验证
 

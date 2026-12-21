@@ -16,7 +16,7 @@ pnpm weatherping serve
 然后在 DSH 中打开 **Plugins → Add plugin**，选择本目录。默认连接：
 
 ```text
-http://127.0.0.1:8787/v1/notifications/stream
+http://127.0.0.1:8790/v1/notifications/stream
 ```
 
 确保 `weatherping-mcp` 也已安装并连接后，调用 `weatherping_test_notify`。macOS 使用系统自带 `osascript`，Windows 使用系统自带 PowerShell/WinRT Toast；首次使用时请在系统通知设置中允许对应来源。通知不会主动聚焦或切换窗口。
@@ -27,7 +27,7 @@ MCP 返回 `{ ok: true }` 只表示 daemon 已接受测试消息，不代表桌�
 
 | 配置/环境变量 | 作用 |
 | --- | --- |
-| `WEATHERPING_MCP_URL` | 与 MCP/UI 共用 daemon URL 真源，默认 `http://127.0.0.1:8787/mcp` |
+| `WEATHERPING_MCP_URL` | 与 MCP/UI 共用 daemon URL 真源，默认 `http://127.0.0.1:8790/mcp` |
 | `WEATHERPING_EVENTS_URL` | 可选；显式覆盖通知事件流 URL |
 | `WEATHERPING_MCP_TOKEN` | daemon 设置 Token 时，事件流沿用同一 Bearer Token |
 | `desktop` | 默认 `true`；在插件 config 中设为 `false` 可关闭系统桌面通知 |

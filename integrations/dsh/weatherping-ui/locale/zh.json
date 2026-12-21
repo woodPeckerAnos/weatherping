@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "WeatherPing 天气球",
-    "description": "在 DSH 右侧提供可拖拽吸边的动态天气球、六秒轻预警、零 Token 态势浮层与规则开关，并可按需打开独立的 WeatherPing 天气 Session。默认复用 WEATHERPING_MCP_URL 与 WEATHERPING_MCP_TOKEN 连接 http://127.0.0.1:8787；需同时安装 WeatherPing MCP bundle。"
+    "description": "在 DSH 右侧提供可拖拽吸边的动态天气球、六秒轻预警、零 Token 态势浮层与规则开关，并可按需打开独立的 WeatherPing 天气 Session。默认复用 WEATHERPING_MCP_URL 与 WEATHERPING_MCP_TOKEN 连接 http://127.0.0.1:8790；需同时安装 WeatherPing MCP bundle。"
   },
   "ui": {
     "orb": "WeatherPing 天气球",
@@ -54,8 +54,10 @@
     "enabling": "正在启用…",
     "sessionTitle": "天气会话",
     "sessionSub": "独立 Session · 仅 weatherping-* 工具",
+    "sameModel": "跟随当前会话模型 · {model}",
     "collapse": "收起",
     "emptySession": "在这里设置地点、创建规则或调整阈值。只有发送消息时才消耗 Token。",
+    "modelSyncFailed": "未能同步当前会话模型：{message}",
     "thinking": "正在处理天气请求",
     "send": "发送",
     "sessionPlaceholder": "继续调整规则、查看状态或试算…",

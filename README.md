@@ -10,7 +10,7 @@
 node packages/server/dist/cli.js serve
 ```
 
-默认监听 `127.0.0.1:8787`，数据目录为 `~/.weatherping`。健康检查是 `GET /healthz`，MCP 地址是 `http://127.0.0.1:8787/mcp`。未设置 `WEATHERPING_MCP_TOKEN` 时仅允许本地回环监听并免鉴权；设置后强制 Bearer Token。非回环监听必须配置 Token。
+默认监听 `127.0.0.1:8790`，数据目录为 `~/.weatherping`。健康检查是 `GET /healthz`，MCP 地址是 `http://127.0.0.1:8790/mcp`。未设置 `WEATHERPING_MCP_TOKEN` 时仅允许本地回环监听并免鉴权；设置后强制 Bearer Token。非回环监听必须配置 Token。
 
 首次启动没有地点和规则，调度器会静默待机，不请求外部天气 API。通过 MCP 调用 `weatherping_set_location`，再用 `weatherping_rule_upsert` 创建规则即可；保存后立即唤醒评估，无需重启。本地通知始终输出到 Console 并保留最近 50 条内存记录，`weatherping_status` 展示最近 10 条。Webhook 是可选外部渠道，自身仍会重试一次，但持续失败不会阻断本地事件或规则状态提交。
 
@@ -37,10 +37,10 @@ daemon 提供 `GET /v1/notifications/stream` SSE 通知流；启用 MCP Token �
 需要 stdio 的宿主可连接已有常驻进程：
 
 ```bash
-node packages/server/dist/cli.js stdio-proxy --url http://127.0.0.1:8787/mcp
+node packages/server/dist/cli.js stdio-proxy --url http://127.0.0.1:8790/mcp
 ```
 
-DeepSeek Harness 可直接安装项目内的纯配置 bundle：[integrations/dsh/weatherping-mcp](integrations/dsh/weatherping-mcp/README.md)。它通过 Streamable HTTP 连接已经运行的 daemon，不会启动第二个服务进程。MCP、天气球 UI 与 notifier 统一由 `WEATHERPING_MCP_URL` 推导 daemon 地址，默认 `http://127.0.0.1:8787/mcp`。
+DeepSeek Harness 可直接安装项目内的纯配置 bundle：[integrations/dsh/weatherping-mcp](integrations/dsh/weatherping-mcp/README.md)。它通过 Streamable HTTP 连接已经运行的 daemon，不会启动第二个服务进程。MCP、天气球 UI 与 notifier 统一由 `WEATHERPING_MCP_URL` 推导 daemon 地址，默认 `http://127.0.0.1:8790/mcp`。
 
 动态天气球位于 [integrations/dsh/weatherping-ui](integrations/dsh/weatherping-ui/README.md)：默认 44px 纯球态、6 秒预警胶囊、拖拽吸边、304px 极简控制浮层，以及仅挂载 weatherping 工具的独立天气 Session。DSH 页面的 CSP 为 `connect-src 'self'`，桌面端页面源为 `dsh-app://app`，因此 UI 的 Host 半在 `/api/weatherping/*` 注册仅 owner 可达的精确路由，由 Host 代为访问 daemon；Bearer Token 只留在 Host，不进入浏览器。UI 常态只消费这条同源 SSE，不轮询 MCP；只有用户显式切换规则/启用预设才经 Host 调用一次 MCP 工具，只有发送天气会话消息才消耗模型 Token。
 
@@ -73,7 +73,7 @@ YAML 不再是启动依赖。`location` 只在快照地点为空时初始化；`
 本地设备启用后可发送单字段帧，时间戳由服务端补齐：
 
 ```bash
-curl -X POST http://127.0.0.1:8787/v1/ingest/home-rain \
+curl -X POST http://127.0.0.1:8790/v1/ingest/home-rain \
   -H "Authorization: Bearer $WEATHERPING_HOME_RAIN_TOKEN" \
   -H 'content-type: application/json' \
   -d '{"is_precipitating":1,"wind_speed":2.6}'

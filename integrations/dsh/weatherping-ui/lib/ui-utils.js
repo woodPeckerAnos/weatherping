@@ -27,6 +27,12 @@ export function shouldSubmitEnter(event) {
   return event?.key === 'Enter' && event.isComposing !== true && event.keyCode !== 229;
 }
 
+/** Compare complete model selections; an omitted effort differs from an explicit one. */
+export function sameModelSelection(left, right) {
+  return Boolean(left && right && left.provider === right.provider && left.model === right.model &&
+    (left.reasoningEffort ?? null) === (right.reasoningEffort ?? null));
+}
+
 /** Every inline instance gets its own SVG paint-server/clip-path namespace. */
 export function namespaceSvg(svg, prefix) {
   const ids = [...svg.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
