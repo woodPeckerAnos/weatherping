@@ -28,6 +28,8 @@ export interface NotificationMessage {
 
 export interface Notifier {
   readonly id: string;
+  /** Optional external channels are best-effort and never block local delivery or rule commit. */
+  readonly optional?: boolean;
   send(message: NotificationMessage): Promise<void>;
 }
 
@@ -41,4 +43,3 @@ export interface StateStore {
   load(): Promise<Readonly<Record<string, RuleState>>>;
   save(states: Readonly<Record<string, RuleState>>): Promise<void>;
 }
-

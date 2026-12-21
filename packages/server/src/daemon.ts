@@ -74,6 +74,11 @@ function bearerAllowed(request: IncomingMessage, token: string): boolean {
   return supplied.length > 0 && timingSafeEqual(expectedHash, suppliedHash);
 }
 
+function sendEvent(response: ServerResponse, event: string, data: unknown): void {
+  if (response.writableEnded || response.destroyed) return;
+  response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+
 export interface DaemonOptions {
   readonly clock?: Clock;
   readonly env?: Readonly<Record<string, string | undefined>>;
@@ -90,7 +95,8 @@ export class WeatherPingDaemon {
     private readonly wired: WiredService,
     private readonly scheduler: WeatherPingScheduler,
     private readonly http: Server,
-    private readonly clock: Clock
+    private readonly clock: Clock,
+    private readonly notificationStreams: Set<ServerResponse>
   ) {}
 
   static async start(config: LoadedConfig, options: DaemonOptions = {}): Promise<WeatherPingDaemon> {
@@ -116,6 +122,7 @@ export class WeatherPingDaemon {
     }
     const limiter = new RateLimiter(config.server.ingestRatePerMinute);
     const mcpToken = config.server.tokenEnv ? env[config.server.tokenEnv] : undefined;
+    const notificationStreams = new Set<ServerResponse>();
 
     const http = createServer(async (request, response) => {
       const daemon = daemonRef;
@@ -131,6 +138,43 @@ export class WeatherPingDaemon {
         }
         if (daemon.stopping) {
           sendJson(response, 503, { error: "shutting down" });
+          return;
+        }
+        if (url.pathname === "/v1/notifications/stream") {
+          if (request.method !== "GET") {
+            sendJson(response, 405, { error: "method not allowed" });
+            return;
+          }
+          if (mcpToken && !bearerAllowed(request, mcpToken)) { sendJson(response, 401, { error: "unauthorized" }); return; }
+          request.setTimeout(0);
+          response.setTimeout(0);
+          response.writeHead(200, {
+            "content-type": "text/event-stream; charset=utf-8",
+            "cache-control": "no-cache, no-store",
+            connection: "keep-alive",
+            "x-accel-buffering": "no"
+          });
+          response.write("retry: 2000\n\n");
+          notificationStreams.add(response);
+          const pending: unknown[] = [];
+          let ready = false;
+          const unsubscribe = wired.service.onNotification((notification) => {
+            if (ready) sendEvent(response, "notification", notification);
+            else pending.push(notification);
+          });
+          sendEvent(response, "ready", { recentNotifications: wired.service.notificationHistory() });
+          ready = true;
+          pending.forEach((notification) => sendEvent(response, "notification", notification));
+          const heartbeat = setInterval(() => {
+            if (!response.writableEnded && !response.destroyed) response.write(": keep-alive\n\n");
+          }, 20_000);
+          heartbeat.unref();
+          const cleanup = (): void => {
+            clearInterval(heartbeat);
+            unsubscribe();
+            notificationStreams.delete(response);
+          };
+          response.once("close", cleanup);
           return;
         }
         const ingestMatch = /^\/v1\/ingest\/([a-zA-Z0-9_-]+)$/.exec(url.pathname);
@@ -177,7 +221,7 @@ export class WeatherPingDaemon {
         sendJson(response, 400, { error: error instanceof Error ? error.message : String(error) });
       }
     });
-    const daemonRef = new WeatherPingDaemon(config, wired, scheduler, http, clock);
+    const daemonRef = new WeatherPingDaemon(config, wired, scheduler, http, clock, notificationStreams);
     daemonRef.unsubscribers.push(...unsubscribeIngest);
     await new Promise<void>((resolveListen, reject) => {
       http.once("error", reject);
@@ -197,6 +241,7 @@ export class WeatherPingDaemon {
     if (this.stopPromise) return this.stopPromise;
     this.stopping = true;
     this.wired.service.beginDispose();
+    for (const response of this.notificationStreams) response.end();
     const drained = this.scheduler.stop();
     const closed = new Promise<void>((resolveClose) => {
       this.http.close(() => resolveClose());

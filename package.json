@@ -12,8 +12,9 @@
     "typecheck": "tsc -b --pretty false && tsc -p e2e/tsconfig.json --pretty false",
     "depcheck": "dependency-cruiser packages --config .dependency-cruiser.mjs && node scripts/check-core-purity.mjs",
     "test": "pnpm --recursive test",
+    "test:dsh": "node --test integrations/dsh/weatherping-notifier/test/*.test.js",
     "test:e2e": "pnpm build && tsx --test e2e/*.test.ts",
-    "check": "pnpm typecheck && pnpm depcheck && pnpm test && pnpm test:e2e",
+    "check": "pnpm typecheck && pnpm depcheck && pnpm test && pnpm test:dsh && pnpm test:e2e",
     "weatherping": "node packages/server/dist/cli.js"
   },
   "devDependencies": {

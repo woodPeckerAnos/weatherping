@@ -40,6 +40,10 @@ macOS 图形界面直接启动的 DSH 不一定继承 shell 环境；此时请�
 
 可以继续用自然语言完成“设地点 → 建规则 → 试算 → 修改 → 暂停/恢复 → 查看状态”。读取 `weatherping://state` 资源可检查实时内存快照。
 
+## 桌面主动通知
+
+本 bundle 只提供 MCP 工具和资源连接，不负责桌面弹窗。需要 macOS/Windows 系统通知时，请同时安装同级的 [weatherping-notifier](../weatherping-notifier/README.md)；它通过 daemon 的本地通知事件流工作，无需 Webhook。安装后可用本 bundle 的 `weatherping_test_notify` 发送测试消息，并以实际看到系统弹窗为确认依据。
+
 ## 鉴权与权限
 
 未设置 `WEATHERPING_MCP_TOKEN` 时，WeatherPing 仅应在本地回环地址监听，无需请求头。若服务启用了 Token，在 `cordis.patch.yml` 的 `config` 下添加：

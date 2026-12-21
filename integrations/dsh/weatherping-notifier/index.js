@@ -1,0 +1,38 @@
+import { randomUUID } from 'node:crypto';
+import { NotificationBridge } from './lib/bridge.js';
+
+export const name = 'weatherping-notifier';
+
+/** Host-only DSH bridge: desktop by default, explicit Agent delivery on request. */
+export function apply(ctx, config = {}) {
+  ctx.effect(() => {
+    const sessionId = typeof config.sessionId === 'string' ? config.sessionId.trim() : '';
+    const sessions = sessionId ? ctx.get('sessionController') : undefined;
+    const tokenEnv = typeof config.tokenEnv === 'string' ? config.tokenEnv : 'WEATHERPING_MCP_TOKEN';
+    const bridge = new NotificationBridge({
+      endpoint: config.endpoint,
+      token: tokenEnv ? process.env[tokenEnv] : undefined,
+      desktop: config.desktop,
+      reconnectDelayMs: config.reconnectDelayMs,
+      retryDelayMs: config.retryDelayMs,
+    }, {
+      logger: ctx.logger,
+      ...(sessionId ? {
+        sendSession: async (notification) => {
+          if (!sessions) throw new Error('DSH sessionController is unavailable');
+          await sessions.prompt({
+            requestId: `weatherping-${randomUUID()}`,
+            sessionId,
+            mode: 'queue',
+            content: [{
+              type: 'text',
+              text: `[WeatherPing 主动提醒]\n${notification.title}\n${notification.body}\n\n请直接把这条天气提醒转达给用户，不要调用工具或修改规则。`,
+            }],
+          });
+        },
+      } : {}),
+    });
+    bridge.start();
+    return () => bridge.stop();
+  }, 'weatherping: notification event stream');
+}

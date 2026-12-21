@@ -107,6 +107,7 @@ async function fixture(options: {
   clock?: FakeClock;
   sources: WeatherSource[];
   notifier?: FakeNotifier;
+  notifiers?: readonly Notifier[];
   rules?: readonly Rule[];
   location?: RuntimeLocation | null;
 }) {
@@ -117,7 +118,7 @@ async function fixture(options: {
   const service = await WeatherPingService.open({
     config: { sources: options.sources.map((source) => source.config), scheduler: { pollSeconds: 30, idlePollSeconds: 300 } },
     sources: options.sources,
-    notifiers: [notifier],
+    notifiers: options.notifiers ?? [notifier],
     runtimeStore,
     clock
   });
@@ -221,4 +222,46 @@ test("idle standby performs no source request without a location or enabled rule
   const disabled = await fixture({ sources: [disabledSource], rules: [testRule("off", { enabled: false })] });
   assert.equal((await disabled.service.tick()).skipped, true);
   assert.equal(disabledSource.calls, 0);
+});
+
+test("notification subscribers receive committed records and can unsubscribe safely", async () => {
+  const source = new FakeSource(sourceConfig("api", 1));
+  const { service } = await fixture({ sources: [source] });
+  const received: string[] = [];
+  const unsubscribe = service.onNotification((notification) => { received.push(notification.ruleId); });
+  service.onNotification(() => { throw new Error("listener failure must be isolated"); });
+  await service.testNotify("first");
+  unsubscribe();
+  await service.testNotify("second");
+  assert.deepEqual(received, ["first"]);
+  assert.deepEqual(service.status().recentNotifications.map((notification) => notification.ruleId), ["second", "first"]);
+});
+
+test("optional external delivery cannot veto local events or rule state", async () => {
+  const source = new FakeSource(sourceConfig("api", 1));
+  const local = new FakeNotifier();
+  const external: Notifier = {
+    id: "optional-webhook", optional: true,
+    send: async () => { throw new Error("external unavailable"); }
+  };
+  const { service, runtimeStore } = await fixture({ sources: [source], notifiers: [local, external] });
+  const received: string[] = [];
+  service.onNotification((notification) => { received.push(notification.ruleId); });
+  const result = await service.tick();
+  assert.deepEqual(result.notified, ["warm"]);
+  assert.deepEqual(result.failedRules, []);
+  assert.deepEqual(received, ["warm"]);
+  assert.equal(local.messages.length, 1);
+  assert.equal(service.listStates().warm?.phase, "firing");
+  assert.ok(runtimeStore.saves >= 1);
+});
+
+test("relay history retains 50 records while status remains capped at 10", async () => {
+  const source = new FakeSource(sourceConfig("api", 1));
+  const { service } = await fixture({ sources: [source] });
+  for (let index = 0; index < 55; index += 1) await service.testNotify(`test-${index}`);
+  assert.equal(service.notificationHistory().length, 50);
+  assert.equal(service.notificationHistory()[0]?.ruleId, "test-54");
+  assert.equal(service.notificationHistory()[49]?.ruleId, "test-5");
+  assert.equal(service.status().recentNotifications.length, 10);
 });

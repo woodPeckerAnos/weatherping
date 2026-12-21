@@ -119,6 +119,7 @@ function validateRule(rule: Rule): void {
 export class WeatherPingService {
   private readonly health = new Map<string, MutableHealth>();
   private readonly notifications: NotificationRecord[] = [];
+  private readonly notificationListeners = new Set<(notification: NotificationRecord) => void>();
   private tail: Promise<void> = Promise.resolve();
   private ticking = false;
   private disposed = false;
@@ -150,6 +151,12 @@ export class WeatherPingService {
   location(): RuntimeLocation | null { return this.options.runtimeStore.location; }
   runtimeSnapshot(): RuntimeSnapshot { return this.options.runtimeStore.snapshot(); }
   isDisposed(): boolean { return this.disposed; }
+
+  /** Process-local push feed for desktop/DSH relays; listeners cannot break delivery. */
+  onNotification(listener: (notification: NotificationRecord) => void): () => void {
+    this.notificationListeners.add(listener);
+    return () => { this.notificationListeners.delete(listener); };
+  }
 
   async setLocation(location: RuntimeLocation): Promise<void> {
     await this.options.runtimeStore.setLocation(location);
@@ -183,9 +190,12 @@ export class WeatherPingService {
       sources: [...this.health.values()].map((health) => ({ ...health })),
       rules: this.options.runtimeStore.ruleStates,
       ruleSummary: { total: rules.length, enabled: rules.filter((rule) => rule.enabled).length, phases },
-      recentNotifications: this.notifications.slice(-10).reverse()
+      recentNotifications: this.notificationHistory().slice(0, 10)
     };
   }
+
+  /** Complete volatile relay backlog, newest first; status intentionally shows only 10. */
+  notificationHistory(): readonly NotificationRecord[] { return this.notifications.slice().reverse(); }
 
   /** Promise chaining is the single-flight mutex: timer, ingest and MCP share it. */
   tick(): Promise<TickReport> {
@@ -332,8 +342,22 @@ export class WeatherPingService {
       ruleId: effect.ruleId,
       meta: {}
     };
-    await Promise.all(this.options.notifiers.map((notifier) => notifier.send(message)));
+    await this.dispatch(message);
+  }
+
+  private async dispatch(message: NotificationMessage): Promise<void> {
+    // Local/required channels commit first. Optional webhooks cannot veto an
+    // already delivered desktop event or force the whole rule to notify again.
+    const required = this.options.notifiers.filter((notifier) => notifier.optional !== true);
+    const optional = this.options.notifiers.filter((notifier) => notifier.optional === true);
+    await Promise.all(required.map((notifier) => notifier.send(message)));
     this.recordNotification(message);
+    const results = await Promise.allSettled(optional.map((notifier) => notifier.send(message)));
+    for (const [index, result] of results.entries()) {
+      if (result.status === "rejected") {
+        this.options.logger?.(`${optional[index]?.id ?? "webhook"}: ${errorText(result.reason)}`);
+      }
+    }
   }
 
   async evaluate(ruleId?: string): Promise<readonly DryRunResult[]> {
@@ -358,15 +382,19 @@ export class WeatherPingService {
     const message: NotificationMessage = {
       level: "service", title: "WeatherPing 测试", body: "通知链路工作正常。", ruleId, meta: {}
     };
-    await Promise.all(this.options.notifiers.map((notifier) => notifier.send(message)));
-    this.recordNotification(message);
+    await this.dispatch(message);
   }
 
   private recordNotification(message: NotificationMessage): void {
     // This volatile log is intentionally separate from the durable rule snapshot.
     // It powers diagnostics without replaying old notifications after restart.
-    this.notifications.push({ ...message, at: this.options.clock.now() });
+    const record = { ...message, at: this.options.clock.now() };
+    this.notifications.push(record);
     if (this.notifications.length > 50) this.notifications.splice(0, this.notifications.length - 50);
+    for (const listener of this.notificationListeners) {
+      try { listener(record); }
+      catch (error) { this.options.logger?.(`notification listener: ${errorText(error)}`); }
+    }
   }
 
   /** Delay until the next poll, high-frequency confirmation, or night preheat. */

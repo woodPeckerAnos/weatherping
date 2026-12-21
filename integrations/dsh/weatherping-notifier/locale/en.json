@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "WeatherPing desktop notifications",
+    "description": "Receives notifications from a running WeatherPing daemon over its local event stream and shows native macOS or Windows desktop notifications without configuring a webhook. The first connection does not replay history; reconnects recover recent records with deduplication. Set WEATHERPING_DSH_SESSION_ID to also deliver a notification to a DSH Session and wake its Agent, which uses model quota. WEATHERPING_EVENTS_URL overrides the event endpoint and WEATHERPING_MCP_TOKEN supplies authentication. Disabling this bundle stops only the DSH relay, not weather monitoring."
+  }
+}

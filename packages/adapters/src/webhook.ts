@@ -2,6 +2,7 @@ import type { NotificationMessage, Notifier } from "@weatherping/core";
 
 export class WebhookNotifier implements Notifier {
   readonly id: string;
+  readonly optional = true;
   constructor(
     id: string,
     private readonly url: string,
@@ -32,4 +33,3 @@ export class WebhookNotifier implements Notifier {
     throw lastError instanceof Error ? lastError : new Error("webhook delivery failed");
   }
 }
-

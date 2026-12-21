@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "WeatherPing 桌面通知",
+    "description": "通过本机事件流接收已经运行的 WeatherPing daemon 通知，在 macOS 或 Windows 上显示系统桌面提醒，无需配置 Webhook。首次连接不会重放历史提醒，断线后会补收并去重。可选的 WEATHERPING_DSH_SESSION_ID 会把提醒主动送入指定 DSH 会话并唤醒 Agent（会消耗模型额度）；WEATHERPING_EVENTS_URL 可覆盖默认事件地址，WEATHERPING_MCP_TOKEN 用于继承鉴权。停用此 bundle 只停止 DSH 通知桥，不会停止天气巡查。"
+  }
+}

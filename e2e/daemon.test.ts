@@ -158,6 +158,26 @@ test("real daemon, ingest wake, MCP, clear-hold notify and SIGTERM shutdown", { 
   assert.equal((await proxyClient.listTools()).tools.length, 10);
   await proxyClient.close();
 
+  const deniedStream = await fetch(`${baseUrl}/v1/notifications/stream`);
+  assert.equal(deniedStream.status, 401);
+  await deniedStream.text();
+  const streamAbort = new AbortController();
+  const streamResponse = await fetch(`${baseUrl}/v1/notifications/stream`, {
+    headers: { authorization: "Bearer mcp-secret" }, signal: streamAbort.signal
+  });
+  assert.equal(streamResponse.status, 200);
+  assert.match(streamResponse.headers.get("content-type") ?? "", /text\/event-stream/);
+  let streamText = "";
+  const streaming = (async () => {
+    const decoder = new TextDecoder();
+    for await (const chunk of streamResponse.body!) streamText += decoder.decode(chunk, { stream: true });
+  })();
+  context.after(async () => {
+    streamAbort.abort();
+    await streaming.catch(() => undefined);
+  });
+  await waitFor(() => streamText.includes("event: ready"));
+
   await ingest(0);
   await sleep(150);
   assert.equal(webhookBodies.length, notificationsBeforeWet);
@@ -167,6 +187,7 @@ test("real daemon, ingest wake, MCP, clear-hold notify and SIGTERM shutdown", { 
   assert.equal(webhookBodies.length, notificationsBeforeWet + 1);
   assert.equal(webhookBodies.at(-1)?.ruleId, "dog-window");
   assert.equal(webhookBodies.at(-1)?.level, "met");
+  await waitFor(() => streamText.includes("event: notification") && streamText.includes('"ruleId":"dog-window"'));
   await client.close();
 
   const startedStop = Date.now();
@@ -179,4 +200,5 @@ test("real daemon, ingest wake, MCP, clear-hold notify and SIGTERM shutdown", { 
   assert.equal(exit.code, 0, stderr);
   assert.equal(exit.signal, null);
   assert.ok(Date.now() - startedStop < 5000);
+  await streaming;
 });

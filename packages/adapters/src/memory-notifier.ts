@@ -3,6 +3,7 @@ import type { NotificationMessage, Notifier } from "@weatherping/core";
 /** Zero-config delivery sink: visible on the console and inspectable in memory. */
 export class ConsoleMemoryNotifier implements Notifier {
   readonly id = "console-memory";
+  readonly optional = false;
   private readonly ring: NotificationMessage[] = [];
 
   constructor(private readonly logger: (message: string) => void = console.log) {}

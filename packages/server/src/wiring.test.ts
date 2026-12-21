@@ -24,3 +24,15 @@ test("zero-config wiring installs console/memory delivery and stays network-sile
   assert.equal((await wired.service.tick()).skipped, true);
   assert.equal(calls, 0);
 });
+
+test("webhook wiring keeps local delivery first and marks the external channel optional", async (context) => {
+  const dataDir = await mkdtemp(join(tmpdir(), "weatherping-wiring-webhook-"));
+  context.after(() => rm(dataDir, { recursive: true, force: true }));
+  const config = await loadConfig(undefined, { WEATHERPING_WEBHOOK_URL: "https://example.invalid/hook" }, { dataDir });
+  const wired = await wireWeatherPing({ config: config.service, env: {} });
+  context.after(() => wired.service.dispose());
+  assert.ok(wired.notifiers[0] instanceof ConsoleMemoryNotifier);
+  assert.equal(wired.notifiers[0]?.optional ?? false, false);
+  assert.equal(wired.notifiers[1]?.id, "default");
+  assert.equal(wired.notifiers[1]?.optional, true);
+});

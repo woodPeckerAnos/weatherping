@@ -12,7 +12,13 @@ node packages/server/dist/cli.js serve
 
 默认监听 `127.0.0.1:8787`，数据目录为 `~/.weatherping`。健康检查是 `GET /healthz`，MCP 地址是 `http://127.0.0.1:8787/mcp`。未设置 `WEATHERPING_MCP_TOKEN` 时仅允许本地回环监听并免鉴权；设置后强制 Bearer Token。非回环监听必须配置 Token。
 
-首次启动没有地点和规则，调度器会静默待机，不请求外部天气 API。通过 MCP 调用 `weatherping_set_location`，再用 `weatherping_rule_upsert` 创建规则即可；保存后立即唤醒评估，无需重启。未配置 Webhook 时，通知输出到 Console 并保留最近 50 条内存记录，`weatherping_status` 展示最近 10 条。
+首次启动没有地点和规则，调度器会静默待机，不请求外部天气 API。通过 MCP 调用 `weatherping_set_location`，再用 `weatherping_rule_upsert` 创建规则即可；保存后立即唤醒评估，无需重启。本地通知始终输出到 Console 并保留最近 50 条内存记录，`weatherping_status` 展示最近 10 条。Webhook 是可选外部渠道，自身仍会重试一次，但持续失败不会阻断本地事件或规则状态提交。
+
+## 桌面与 DSH 主动通知
+
+daemon 提供 `GET /v1/notifications/stream` SSE 通知流；启用 MCP Token 时沿用同一 Bearer Token。连接先收到 `ready` 和最多 50 条最近记录，随后每条完成本地派发并记录的通知以 `notification` 事件推送。它只是本机通知中继，不会额外请求天气 API。
+
+安装 [integrations/dsh/weatherping-notifier](integrations/dsh/weatherping-notifier/README.md) 后，DSH Host 会消费该事件流，在 macOS/Windows 上显示系统桌面通知，无需 Webhook。首次连接只建立去重基线；断线重连可补收 daemon 仍在内存中保留的最近记录。DSH 会话主动消息通过 `WEATHERPING_DSH_SESSION_ID` 显式启用，因为该路径会唤醒 Agent 并消耗模型额度。Webhook 继续作为可选的外部集成渠道。
 
 ## 自然语言 MCP 工作流
 
@@ -83,6 +89,7 @@ node packages/server/dist/cli.js tick [--config ./config.yaml]
 pnpm build
 pnpm depcheck
 pnpm test
+pnpm test:dsh
 pnpm test:e2e
 # 或一次运行完整检查
 pnpm check

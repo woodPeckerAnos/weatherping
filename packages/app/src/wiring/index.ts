@@ -69,15 +69,15 @@ export async function wireWeatherPing(options: WiringOptions): Promise<WiredServ
     }
     sources.push(source);
   }
-  const notifiers: Notifier[] = options.config.notify.webhooks.map((webhook) => {
+  const notifiers: Notifier[] = [new ConsoleMemoryNotifier()];
+  notifiers.push(...options.config.notify.webhooks.map((webhook) => {
     const token = webhook.tokenEnv ? options.env[webhook.tokenEnv] : undefined;
     return new WebhookNotifier(webhook.id, webhook.url, {
       ...(token ? { token } : {}),
       ...(webhook.timeoutMs !== undefined ? { timeoutMs: webhook.timeoutMs } : {}),
       ...(options.fetcher ? { fetcher: options.fetcher } : {})
     });
-  });
-  if (notifiers.length === 0) notifiers.push(new ConsoleMemoryNotifier());
+  }));
   const runtimeStore = await RuntimeStore.open({
     dataDir: options.config.storage.dataDir,
     ...(options.config.location ? { initialLocation: options.config.location } : {}),
