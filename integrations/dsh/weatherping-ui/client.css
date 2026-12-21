@@ -330,20 +330,6 @@
   50% { content: '..'; }
   75% { content: '...'; }
 }
-.wp-dryrun-card {
-  padding: 16px 18px;
-  border-radius: 12px;
-  background: var(--wp-subtle);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 12.5px;
-}
-.wp-dryrun-name { font-weight: 600; }
-.wp-dryrun-condition { color: var(--wp-copy-muted); }
-.wp-dryrun-verdict { color: var(--wp-ok); font-size: 12px; }
-.wp-dryrun-name, .wp-dryrun-condition, .wp-dryrun-verdict { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wp-dryrun-actions { display: flex; gap: 4px; margin: 2px 0 0 -8px; }
 .wp-drawer-foot { padding: 16px 24px 20px; border-top: 1px solid var(--wp-line); }
 
 @media (max-width: 520px) { .wp-weather-drawer { top: 0; right: 0; bottom: 0; width: 100vw; border-radius: 0; } }

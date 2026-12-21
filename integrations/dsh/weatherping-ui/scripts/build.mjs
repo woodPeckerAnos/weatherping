@@ -10,6 +10,12 @@ const badges = {};
 for (const [state, asset] of Object.entries(manifest.badges)) badges[state] = await read(`assets/${asset}`);
 const utils = (await read('lib/ui-utils.js')).replace(/^export /gm, '');
 const markdown = (await read('assets/session/lib/render-markdown.js')).replace(/^export /gm, '');
+const backdropEngine = (await read('assets/session/lib/backdrop-engine.js')).replace(/^export /gm, '');
+const backdrops = {};
+for (const theme of ['rain', 'clear', 'alert']) {
+  const bytes = await readFile(new URL(`assets/session/backdrops/card-bg-${theme}.webp`, root));
+  backdrops[theme] = `data:image/webp;base64,${bytes.toString('base64')}`;
+}
 const baseCss = await read('assets/styles/weatherping-orb.css');
 const componentCss = await read('client.css');
 const sessionCss = await read('assets/session/styles/session-cards.css');
@@ -26,6 +32,8 @@ const replacements = {
   '/*__WEATHERPING_LOCALES__*/': () => JSON.stringify(locales),
   '/*__WEATHERPING_UTILS__*/': () => utils,
   '/*__WEATHERPING_MARKDOWN__*/': () => markdown,
+  '/*__WEATHERPING_BACKDROP_ENGINE__*/': () => backdropEngine,
+  '/*__WEATHERPING_BACKDROPS__*/': () => JSON.stringify(backdrops),
 };
 let template = await read('client.template.js');
 for (const [marker, value] of Object.entries(replacements)) {

@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import en from '../locale/en.json' with { type: 'json' };
 import {
-  SseParser, STREAM_PATH, VARIABLE_METADATA, callWeatherApi, compactNotification, dryRunCard,
-  formatAlertClause, formatMetricClause, formatTimeWindow, formatVariableValue, namespaceSvg,
-  orbTransitionDelay, phaseLabel, projectSessionRows, resolveOrbState, subscribeWeather,
+  SseParser, STREAM_PATH, VARIABLE_METADATA, callWeatherApi, cardTheme, compactNotification, dryRunCard,
+  evaluationCard, formatAlertClause, formatMetricClause, formatTimeWindow, formatVariableValue, namespaceSvg,
+  orbTransitionDelay, phaseLabel, projectSessionRows, projectToolResult, resolveOrbState, statusCard,
+  subscribeWeather, trialWindowText,
 } from '../lib/ui-utils.js';
 
 const snapshot = {
@@ -144,6 +145,119 @@ test('phase labels and location-time-zone windows cover all six states and cross
   assert.equal(formatTimeWindow({ start: '2026-12-22T01:00:00Z', end: '2026-12-22T02:30:00Z' }, 'Asia/Shanghai'), '09:00–10:30');
   assert.equal(formatTimeWindow({ start: '2026-12-22T15:30:00Z', end: '2026-12-22T16:30:00Z' }, 'Asia/Shanghai'), '12-22 23:30–12-23 00:30');
   assert.equal(formatTimeWindow({ start: '2026-07-01T13:00:00Z', end: '2026-07-01T14:00:00Z' }, 'America/New_York'), '09:00–10:00');
+});
+
+test('unified dry-run card keeps constraints, first window, guidance and diagnostics visible in the model', () => {
+  const fullRule = {
+    ...rule, forMinutes: 20, triggerMode: 'edge', clearHoldMinutes: 5, message: '{{name}} {{start}}',
+    broadcast: { mode: 'once', leadMinutes: 10, confirmTicks: 2, cooldownMinutes: 30, activeHours: { start: '08:00', end: '20:00' }, expiresAt: '2027-01-01T00:00:00Z' },
+  };
+  const trial = {
+    assessment: true, degraded: true, diagnostics: ['home-rain: fallback'],
+    windows: [
+      { start: '2026-12-22T01:00:00Z', end: '2026-12-22T01:43:00Z', aggregateAnchored: true },
+      { start: '2026-12-22T03:00:00Z', end: '2026-12-22T03:20:00Z' },
+    ],
+  };
+  const card = dryRunCard({ ok: true, rule: fullRule, warnings: ['预测视野不足'], nextStep: '下一步', trial }, undefined, { operation: 'created' });
+  assert.equal(card.opTag, '已创建');
+  assert.equal(card.theme, 'alert');
+  assert.equal(card.hit, true);
+  assert.deepEqual(card.constraints.slice(0, 7), [
+    '未来 60 分钟', '持续 20 分钟', '08:00–20:00 生效', '仅转折触发',
+    '转干确认 5 分钟', '仅提醒一次', '提前 10 分钟预告',
+  ]);
+  assert.match(card.constraints[7], /^有效至 2027-01-01 08:00$/);
+  assert.equal(card.window, '预计 09:00–09:43 达标（持续 43 分钟） · 等 2 个时段 · 按累计窗口');
+  assert.deepEqual(card.guidance, ['下一步', '预测视野不足', '数据降级 · 请检查来源']);
+  assert.ok(card.details.some((line) => line.includes('id: rain')));
+  assert.ok(card.details.some((line) => line.includes('连续确认 2 次')));
+  assert.ok(card.details.some((line) => line.includes('冷却 30 分钟')));
+  assert.ok(card.details.some((line) => line.includes('message: {{name}} {{start}}')));
+  assert.ok(card.details.some((line) => line.includes('home-rain: fallback')));
+  assert.ok(card.details.some((line) => line.includes('11:00–11:20')));
+});
+
+test('card theme follows hit and alert precedence, then precipitation and clear fallback', () => {
+  const rainRule = { clauses: [{ kind: 'metric', variable: 'humidity' }] };
+  assert.equal(cardTheme({ rule: rainRule, trial: { assessment: true } }), 'alert');
+  assert.equal(cardTheme({ rule: rainRule, phase: 'firing' }), 'alert');
+  assert.equal(cardTheme({ rule: { clauses: [{ kind: 'alert' }] } }), 'alert');
+  assert.equal(cardTheme({ rule: rainRule }), 'rain');
+  assert.equal(cardTheme({ rule: { clauses: [{ kind: 'metric', variable: 'wind_speed', source: 'home-rain' }] } }), 'rain');
+  assert.equal(cardTheme({ rule: { clauses: [{ kind: 'metric', variable: 'wind_speed' }] } }), 'clear');
+  assert.equal(cardTheme({ rule: rainRule, warnings: ['降级'] }), 'alert');
+});
+
+test('rules list projects independent cards with current phase and zero-token toggle state', () => {
+  const rules = new Map([['rain', { ...rule, name: '当前规则', status: 'firing', enabled: true }]]);
+  const rows = projectToolResult('weatherping_rules_list', [rule], undefined, { rules, timeZone: 'Asia/Shanghai' });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].role, 'card');
+  assert.equal(rows[0].card.name, '突雨关窗');
+  assert.equal(rows[0].card.status.text, '命中中');
+  assert.equal(rows[0].card.status.tone, 'hit');
+  assert.equal(rows[0].card.theme, 'alert');
+  assert.equal(rows[0].card.canToggle, true);
+  assert.equal(rows[0].card.toggleRule.enabled, true);
+  const empty = projectToolResult('weatherping_rules_list', []);
+  assert.deepEqual(empty.map((row) => [row.role, row.text]), [['feedback', '暂无监测规则']]);
+});
+
+test('evaluation cards reverse lookup names and show only concise trial information', () => {
+  const trial = {
+    ruleId: 'rain', assessment: false, degraded: true, diagnostics: ['caiyun: stale'],
+    windows: [{ start: '2026-12-22T01:00:00Z', end: '2026-12-22T01:20:00Z' }],
+  };
+  const card = evaluationCard(trial, undefined, { rules: new Map([['rain', { ...rule, status: 'pending' }]]) });
+  assert.equal(card.name, '突雨关窗');
+  assert.equal(card.kind, 'evaluation');
+  assert.equal(card.condition, '');
+  assert.equal(card.status.text, '当前未命中');
+  assert.equal(card.window, '预计 09:00–09:20 达标（持续 20 分钟）');
+  assert.deepEqual(card.guidance, ['数据降级 · 请检查来源']);
+  assert.match(card.details[0], /caiyun: stale/);
+  assert.equal(trialWindowText({ windows: [] }), '');
+  assert.deepEqual(projectToolResult('weatherping_evaluate', [])[0].text, '没有可试算的启用规则，或尚未设置地点');
+});
+
+test('status projects one clear overview with source quota, phases and folded notifications', () => {
+  const card = statusCard({
+    disposed: false, ticking: false,
+    location: { name: '家', latitude: 31.2, longitude: 121.5, timeZone: 'Asia/Shanghai' },
+    lastTickAt: '2026-12-22T01:00:00Z', lastTickDurationMs: 118,
+    sources: [
+      { sourceId: 'caiyun', online: true, callsToday: 12, maxCallsPerDay: 400, lastError: null },
+      { sourceId: 'home-rain', online: false, callsToday: 0, lastError: 'sensor offline' },
+    ],
+    ruleSummary: { total: 2, enabled: 1, phases: { idle: 1, pending: 0, announced: 0, firing: 1, done: 0, expired: 0 } },
+    recentNotifications: [{ at: '2026-12-22T00:58:00Z', title: '突雨关窗', body: '请关窗' }],
+  });
+  assert.equal(card.theme, 'clear');
+  assert.equal(card.condition, '家 · Asia/Shanghai');
+  assert.equal(card.status.text, '1/2 源在线');
+  assert.match(card.constraints[0], /caiyun.*在线.*12\/400/);
+  assert.match(card.constraints[1], /home-rain.*离线/);
+  assert.match(card.metaLines[0], /共 2 条规则.*待机 1.*命中中 1/);
+  assert.deepEqual(card.guidance, ['home-rain: sensor offline']);
+  assert.ok(card.details.some((line) => line.includes('08:58') && line.includes('突雨关窗')));
+});
+
+test('toggle, location, delete, tick and test notification stay lightweight feedback', () => {
+  const cases = [
+    ['weatherping_rule_toggle', { ok: true, rule: { id: 'rain', name: '突雨关窗', enabled: false } }, {}, '突雨关窗已暂停'],
+    ['weatherping_set_location', { ok: true, location: { name: '家', timeZone: 'Asia/Shanghai' } }, {}, '地点已设置为 家 · Asia/Shanghai'],
+    ['weatherping_rule_delete', { deleted: true }, { arguments: '{"ruleId":"rain"}' }, '规则 rain 已删除'],
+    ['weatherping_tick', { durationMs: 118, notified: ['rain'], failedRules: [] }, {}, '评估完成 · 118 ms · 触发 1 条播报'],
+    ['weatherping_test_notify', { ok: true }, {}, '测试通知已发送'],
+  ];
+  for (const [tool, payload, call, expected] of cases) {
+    const rows = projectToolResult(tool, payload, undefined, {}, call);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].role, 'feedback');
+    assert.equal(rows[0].text, expected);
+    assert.equal(rows[0].tag, tool);
+  }
 });
 
 test('weather drawer folds durable messages and pairs tool calls with results', () => {

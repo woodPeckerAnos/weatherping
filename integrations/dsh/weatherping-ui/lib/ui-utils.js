@@ -217,6 +217,31 @@ const CARD_ZH = {
   waitingLocation: '待设置地点后试算', savedNoTrial: '已保存 · 暂无试算', degraded: '数据降级 · 请检查来源',
   currentMet: '当前命中', currentUnmet: '当前未命中', currentUnknown: '当前数据不足',
   trialResult: '试算：{verdict} · {warnings}', noWarnings: '无视野警告', warningCount: '{count} 条视野警告',
+  created: '已创建', updated: '已更新', paused: '已暂停',
+  horizonMinutes: '未来 {minutes} 分钟', forMinutes: '持续 {minutes} 分钟',
+  activeHours: '{start}–{end} 生效', edgeTrigger: '仅转折触发',
+  clearHoldMinutes: '转干确认 {minutes} 分钟', once: '仅提醒一次',
+  leadMinutes: '提前 {minutes} 分钟预告', expiresAt: '有效至 {time}',
+  expectedWindow: '预计 {window} 达标（持续 {minutes} 分钟）',
+  moreWindows: '等 {count} 个时段', aggregateAnchored: '按累计窗口',
+  detailsSummary: '更多参数（冷却 {minutes} 分钟 · 连续 {count} 次确认）',
+  detailId: 'id: {id}', detailConfirmTicks: '连续确认 {count} 次',
+  detailCooldown: '冷却 {minutes} 分钟', detailMessage: 'message: {message}',
+  diagnosticLine: 'diagnostics: {text}', remainingWindow: '时段: {window}',
+  emptyRules: '暂无监测规则', emptyEvaluation: '没有可试算的启用规则，或尚未设置地点',
+  systemOverview: '系统状态概览', sourcesOnline: '{online}/{total} 源在线',
+  sourceOnline: '在线', sourceOffline: '离线', sourceUnknown: '状态未知',
+  sourceCalls: '今日 {calls} 次', sourceQuota: '配额 {calls}/{max}',
+  rulesSummary: '共 {total} 条规则 · 启用 {enabled} 条',
+  statusDetails: '最近通知与运行详情', coordinates: 'coordinates: {latitude}, {longitude}',
+  lastTick: '最近评估 {time} · {duration} ms', noLocation: '尚未设置地点',
+  evaluating: '评估中', stopped: '已停止', running: '运行中',
+  feedbackEnabled: '{name}已启用', feedbackPaused: '{name}已暂停',
+  feedbackLocation: '地点已设置为 {name} · {timeZone}',
+  feedbackDeleted: '规则 {ruleId} 已删除', feedbackDeleteMissing: '规则不存在或已删除',
+  feedbackTick: '评估完成 · {duration} ms · 触发 {count} 条播报',
+  feedbackTickFailed: ' · {count} 条失败', feedbackTickSkipped: '无需评估：地点未设置或规则均已暂停',
+  feedbackTestNotify: '测试通知已发送', toolFailed: '工具调用失败',
 };
 
 function cardText(t, key, params = {}) {
@@ -362,19 +387,150 @@ export function formatLocalDateTime(value, timeZone = 'Asia/Shanghai') {
   return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
 }
 
-export function dryRunCard(payload, t) {
+const RAIN_VARIABLES = new Set([
+  'precipitation_rate', 'precipitation_probability', 'precipitation_amount_1h',
+  'snowfall_rate', 'is_precipitating', 'humidity',
+]);
+
+export function cardTheme({ rule, trial, phase, warnings } = {}) {
+  if (trial?.assessment === true || phase === 'firing' || warnings?.length ||
+      rule?.clauses?.some((clause) => clause.kind === 'alert')) return 'alert';
+  if (rule?.clauses?.some((clause) => RAIN_VARIABLES.has(clause.variable) || /rain/i.test(clause.source || ''))) return 'rain';
+  return 'clear';
+}
+
+export function ruleConstraints(rule, t, timeZone = 'Asia/Shanghai') {
+  const broadcast = rule.broadcast || {};
+  const constraints = [];
+  if (rule.horizonMinutes > 0) constraints.push(cardText(t, 'horizonMinutes', { minutes: rule.horizonMinutes }));
+  if (rule.forMinutes > 0) constraints.push(cardText(t, 'forMinutes', { minutes: rule.forMinutes }));
+  if (broadcast.activeHours) constraints.push(cardText(t, 'activeHours', broadcast.activeHours));
+  if (rule.triggerMode === 'edge') constraints.push(cardText(t, 'edgeTrigger'));
+  if (rule.clearHoldMinutes > 0) constraints.push(cardText(t, 'clearHoldMinutes', { minutes: rule.clearHoldMinutes }));
+  if (broadcast.mode === 'once') constraints.push(cardText(t, 'once'));
+  if (broadcast.leadMinutes > 0) constraints.push(cardText(t, 'leadMinutes', { minutes: broadcast.leadMinutes }));
+  if (broadcast.expiresAt) constraints.push(cardText(t, 'expiresAt', { time: formatLocalDateTime(broadcast.expiresAt, timeZone) }));
+  return constraints;
+}
+
+export function trialWindowText(trial, t, timeZone = 'Asia/Shanghai') {
+  const windows = trial?.windows;
+  if (!Array.isArray(windows) || windows.length === 0) return '';
+  const first = windows[0];
+  const start = validDate(first.start);
+  const end = validDate(first.end);
+  const minutes = start && end ? Math.max(0, Math.round((end.getTime() - start.getTime()) / 60_000)) : 0;
+  const parts = [cardText(t, 'expectedWindow', { window: formatTimeWindow(first, timeZone), minutes })];
+  if (windows.length > 1) parts.push(cardText(t, 'moreWindows', { count: windows.length }));
+  if (first.aggregateAnchored === true || trial.aggregateAnchored === true) parts.push(cardText(t, 'aggregateAnchored'));
+  return parts.join(' · ');
+}
+
+function ruleStatus(rule, trial, phase, nextStep, t) {
+  if (rule?.enabled === false) return { text: cardText(t, 'paused'), tone: 'paused' };
+  if (trial?.assessment === true) return { text: cardText(t, 'currentMet'), tone: 'hit' };
+  if (trial?.assessment === false) return { text: cardText(t, 'currentUnmet'), tone: 'idle' };
+  if (trial && trial.assessment !== undefined) return { text: cardText(t, 'currentUnknown'), tone: 'info' };
+  if (phase) return { text: phaseLabel(phase, t), tone: phase === 'firing' ? 'hit' : phase === 'announced' ? 'info' : phase === 'expired' ? 'paused' : 'idle' };
+  if (nextStep) return { text: cardText(t, 'waitingLocation'), tone: 'info' };
+  if (!trial) return { text: cardText(t, 'savedNoTrial'), tone: 'info' };
+  return { text: cardText(t, 'currentUnknown'), tone: 'info' };
+}
+
+function detailLines(rule, trial, t, timeZone) {
+  const broadcast = rule.broadcast || {};
+  const details = [
+    cardText(t, 'detailId', { id: rule.id }),
+    cardText(t, 'detailConfirmTicks', { count: broadcast.confirmTicks ?? 0 }),
+    cardText(t, 'detailCooldown', { minutes: broadcast.cooldownMinutes ?? 0 }),
+  ];
+  if (rule.message !== undefined) details.push(cardText(t, 'detailMessage', { message: rule.message }));
+  for (const diagnostic of trial?.diagnostics || []) details.push(cardText(t, 'diagnosticLine', { text: diagnostic }));
+  for (const window of trial?.windows?.slice(1) || []) details.push(cardText(t, 'remainingWindow', { window: formatTimeWindow(window, timeZone) }));
+  return details;
+}
+
+export function dryRunCard(payload, t, options = {}) {
   if (!payload?.ok || !payload.rule || !('trial' in payload) && !('warnings' in payload)) return null;
-  const trial = payload.trial;
+  if (typeof options === 'string') options = { operation: options };
+  const trial = payload.trial || null;
+  const rule = payload.rule;
+  const phase = options.phase || payload.state?.phase || '';
+  const timeZone = options.timeZone || 'Asia/Shanghai';
   const warningCount = payload.warnings?.length || 0;
-  const verdict = payload.nextStep ? cardText(t, 'waitingLocation') : !trial ? cardText(t, 'savedNoTrial') :
+  const verdictText = payload.nextStep ? cardText(t, 'waitingLocation') : !trial ? cardText(t, 'savedNoTrial') :
     trial.degraded ? cardText(t, 'degraded') : trial.assessment === true ? cardText(t, 'currentMet') :
       trial.assessment === false ? cardText(t, 'currentUnmet') : cardText(t, 'currentUnknown');
-  const warnings = warningCount ? cardText(t, 'warningCount', { count: warningCount }) : cardText(t, 'noWarnings');
+  const warningsText = warningCount ? cardText(t, 'warningCount', { count: warningCount }) : cardText(t, 'noWarnings');
+  const guidance = [payload.nextStep, ...(payload.warnings || []), trial?.degraded ? cardText(t, 'degraded') : ''].filter(Boolean);
   return {
-    id: payload.rule.id,
-    name: payload.rule.name,
-    condition: naturalCondition(payload.rule, t),
-    verdict: cardText(t, 'trialResult', { verdict, warnings }),
+    kind: 'rule', id: rule.id, name: rule.name,
+    opTag: options.operation ? cardText(t, options.operation === 'created' ? 'created' : 'updated') : '',
+    theme: cardTheme({ rule, trial, phase, warnings: payload.warnings }),
+    hit: trial?.assessment === true || phase === 'firing',
+    status: ruleStatus(rule, trial, phase, payload.nextStep, t), phase,
+    condition: naturalCondition(rule, t),
+    constraints: ruleConstraints(rule, t, timeZone), metaLines: [],
+    window: trialWindowText(trial, t, timeZone), guidance,
+    detailsSummary: cardText(t, 'detailsSummary', { minutes: rule.broadcast?.cooldownMinutes ?? 0, count: rule.broadcast?.confirmTicks ?? 0 }),
+    details: detailLines(rule, trial, t, timeZone),
+    canToggle: options.canToggle === true,
+    toggleRule: options.canToggle === true ? { id: rule.id, name: rule.name, enabled: rule.enabled, status: phase || 'idle' } : null,
+    verdict: cardText(t, 'trialResult', { verdict: verdictText, warnings: warningsText }),
+  };
+}
+
+export function evaluationCard(trial, t, context = {}) {
+  if (!trial?.ruleId) return null;
+  const reference = context.rules?.get(trial.ruleId);
+  const rule = reference || { id: trial.ruleId, name: trial.ruleId, enabled: true, clauses: [] };
+  const phase = reference?.status || reference?.phase || '';
+  const timeZone = context.timeZone || 'Asia/Shanghai';
+  const guidance = trial.degraded ? [cardText(t, 'degraded')] : [];
+  const details = (trial.diagnostics || []).map((text) => cardText(t, 'diagnosticLine', { text }));
+  for (const window of trial.windows?.slice(1) || []) details.push(cardText(t, 'remainingWindow', { window: formatTimeWindow(window, timeZone) }));
+  return {
+    kind: 'evaluation', id: trial.ruleId, name: rule.name || trial.ruleId,
+    theme: cardTheme({ rule, trial, phase }), hit: trial.assessment === true || phase === 'firing',
+    status: ruleStatus(rule, trial, phase, '', t), phase,
+    condition: '', constraints: [], metaLines: [], window: trialWindowText(trial, t, timeZone),
+    guidance, detailsSummary: cardText(t, 'statusDetails'), details,
+    canToggle: false, toggleRule: null,
+  };
+}
+
+export function statusCard(payload, t) {
+  if (!payload || typeof payload !== 'object' || !payload.ruleSummary) return null;
+  const location = payload.location;
+  const timeZone = location?.timeZone || 'Asia/Shanghai';
+  const sources = payload.sources || [];
+  const online = sources.filter((source) => source.online === true).length;
+  const sourceLines = sources.map((source) => {
+    const state = source.online === true ? cardText(t, 'sourceOnline') : source.online === false ? cardText(t, 'sourceOffline') : cardText(t, 'sourceUnknown');
+    const quota = source.maxCallsPerDay === undefined
+      ? cardText(t, 'sourceCalls', { calls: source.callsToday ?? 0 })
+      : cardText(t, 'sourceQuota', { calls: source.callsToday ?? 0, max: source.maxCallsPerDay });
+    return `● ${source.sourceId} · ${state} · ${quota}`;
+  });
+  const phaseSummary = Object.entries(payload.ruleSummary.phases || {}).filter(([, count]) => count > 0)
+    .map(([phase, count]) => `${phaseLabel(phase, t)} ${count}`).join(' · ');
+  const details = [];
+  if (location) details.push(cardText(t, 'coordinates', { latitude: location.latitude, longitude: location.longitude }));
+  if (payload.lastTickAt) details.push(cardText(t, 'lastTick', { time: formatLocalDateTime(payload.lastTickAt, timeZone), duration: payload.lastTickDurationMs ?? 0 }));
+  for (const notification of payload.recentNotifications || []) {
+    details.push(`${formatLocalDateTime(notification.at, timeZone)} · ${notification.title || 'WeatherPing'} · ${notification.body || ''}`);
+  }
+  return {
+    kind: 'status', id: 'weatherping-status', name: cardText(t, 'systemOverview'),
+    theme: 'clear', hit: false,
+    status: payload.ticking ? { text: cardText(t, 'evaluating'), tone: 'info' } :
+      payload.disposed ? { text: cardText(t, 'stopped'), tone: 'paused' } :
+        { text: cardText(t, 'sourcesOnline', { online, total: sources.length }), tone: online === sources.length ? 'idle' : 'info' },
+    condition: location ? `${location.name || cardText(t, 'coordinates', { latitude: location.latitude, longitude: location.longitude })} · ${timeZone}` : cardText(t, 'noLocation'),
+    constraints: sourceLines,
+    metaLines: [[cardText(t, 'rulesSummary', { total: payload.ruleSummary.total || 0, enabled: payload.ruleSummary.enabled || 0 }), phaseSummary].filter(Boolean).join(' · ')],
+    window: '', guidance: sources.filter((source) => source.lastError).map((source) => `${source.sourceId}: ${source.lastError}`),
+    detailsSummary: cardText(t, 'statusDetails'), details, canToggle: false, toggleRule: null,
   };
 }
 
@@ -383,14 +539,121 @@ function messageText(message) {
   return content.filter((part) => part?.type === 'text' && typeof part.text === 'string').map((part) => part.text).join('\n').trim();
 }
 
+const WEATHER_TOOLS = [
+  'weatherping_rule_upsert', 'weatherping_rule_patch', 'weatherping_rules_list',
+  'weatherping_evaluate', 'weatherping_status', 'weatherping_rule_toggle',
+  'weatherping_set_location', 'weatherping_rule_delete', 'weatherping_tick', 'weatherping_test_notify',
+];
+
+function weatherToolName(name) {
+  return WEATHER_TOOLS.find((tool) => String(name || '').endsWith(tool)) || '';
+}
+
+function parsedArguments(call) {
+  if (typeof call?.arguments === 'object' && call.arguments !== null) return call.arguments;
+  try { return JSON.parse(call?.arguments || '{}'); } catch { return {}; }
+}
+
+function readToolResult(entry, calls) {
+  const event = entry?.event;
+  if (entry?.type !== 'event' || event?.type !== 'tool/result') return null;
+  const message = event.data?.message;
+  const call = calls.get(message?.toolCallId || message?.source?.callId);
+  const tool = weatherToolName(call?.name);
+  if (!tool) return null;
+  const text = Array.isArray(message?.content) ? message.content.find((part) => part?.type === 'text')?.text : '';
+  try { return { tool, call, payload: JSON.parse(text || 'null') }; } catch { return null; }
+}
+
+function feedback(tool, text, tone = 'ok') {
+  return [{ role: 'feedback', text, tag: tool, tone }];
+}
+
+/** Project every WeatherPing MCP result into cards or a lightweight feedback row. */
+export function projectToolResult(tool, payload, t, context = {}, call = {}) {
+  const rules = context.rules || new Map();
+  const timeZone = context.timeZone || 'Asia/Shanghai';
+  if (payload?.ok === false) {
+    const error = typeof payload.error === 'string' ? payload.error : payload.error?.message;
+    return feedback(tool, error || cardText(t, 'toolFailed'), 'error');
+  }
+  if (tool === 'weatherping_rule_upsert' || tool === 'weatherping_rule_patch') {
+    const current = rules.get(payload?.rule?.id);
+    const rule = payload?.rule ? { ...payload.rule, enabled: current?.enabled ?? payload.rule.enabled } : null;
+    const card = rule ? dryRunCard({ ...payload, rule }, t, {
+      operation: tool === 'weatherping_rule_upsert' ? 'created' : 'updated',
+      phase: current?.status || payload.state?.phase, timeZone,
+    }) : null;
+    return card ? [{ role: 'dryrun', card }] : [];
+  }
+  if (tool === 'weatherping_rules_list') {
+    if (!Array.isArray(payload) || payload.length === 0) return feedback(tool, cardText(t, 'emptyRules'), 'info');
+    return payload.map((item) => {
+      const current = rules.get(item.id);
+      const rule = { ...item, enabled: current?.enabled ?? item.enabled };
+      const card = dryRunCard({ ok: true, rule, warnings: [], trial: null }, t, {
+        phase: current?.status || 'idle', timeZone, canToggle: true,
+      });
+      return { role: 'card', card };
+    }).filter((row) => row.card);
+  }
+  if (tool === 'weatherping_evaluate') {
+    if (!Array.isArray(payload) || payload.length === 0) return feedback(tool, cardText(t, 'emptyEvaluation'), 'info');
+    return payload.map((trial) => ({ role: 'card', card: evaluationCard(trial, t, { rules, timeZone }) })).filter((row) => row.card);
+  }
+  if (tool === 'weatherping_status') {
+    const card = statusCard(payload, t);
+    return card ? [{ role: 'card', card }] : [];
+  }
+  if (tool === 'weatherping_rule_toggle') {
+    return feedback(tool, cardText(t, payload.rule?.enabled ? 'feedbackEnabled' : 'feedbackPaused', { name: payload.rule?.name || payload.rule?.id || '—' }));
+  }
+  if (tool === 'weatherping_set_location') {
+    const location = payload.location || {};
+    return feedback(tool, cardText(t, 'feedbackLocation', { name: location.name || `${location.latitude}, ${location.longitude}`, timeZone: location.timeZone || timeZone }));
+  }
+  if (tool === 'weatherping_rule_delete') {
+    const ruleId = payload?.ruleId || parsedArguments(call).ruleId || '—';
+    return feedback(tool, payload?.deleted ? cardText(t, 'feedbackDeleted', { ruleId }) : cardText(t, 'feedbackDeleteMissing'), payload?.deleted ? 'ok' : 'info');
+  }
+  if (tool === 'weatherping_tick') {
+    if (payload?.skipped) return feedback(tool, cardText(t, 'feedbackTickSkipped'), 'info');
+    const text = cardText(t, 'feedbackTick', { duration: payload?.durationMs ?? 0, count: payload?.notified?.length || 0 }) +
+      (payload?.failedRules?.length ? cardText(t, 'feedbackTickFailed', { count: payload.failedRules.length }) : '');
+    return feedback(tool, text, payload?.failedRules?.length ? 'error' : 'ok');
+  }
+  if (tool === 'weatherping_test_notify') return feedback(tool, cardText(t, 'feedbackTestNotify'));
+  return [];
+}
+
 /** Fold only the weather drawer’s visible rows from the authoritative log. */
-export function projectSessionRows(entries, t) {
+export function projectSessionRows(entries, t, snapshot = EMPTY_SNAPSHOT) {
   const list = Array.isArray(entries) ? entries : [];
   const calls = new Map();
   for (const entry of list) {
     const event = entry?.event;
-    if (entry?.type === 'event' && event?.type === 'tool/call') calls.set(event.data?.callId, event.data?.name);
+    if (entry?.type === 'event' && event?.type === 'tool/call') calls.set(event.data?.callId, event.data);
   }
+  const context = { timeZone: snapshot?.timeZone || 'Asia/Shanghai', rules: new Map() };
+  // Recover rule names and the location time zone from the durable session itself;
+  // the ambient snapshot then supplies the newest enabled state and phase.
+  for (const entry of list) {
+    const result = readToolResult(entry, calls);
+    if (!result) continue;
+    const { tool, payload } = result;
+    const location = tool === 'weatherping_status' ? payload?.location : tool === 'weatherping_set_location' ? payload?.location : null;
+    if (location?.timeZone) context.timeZone = location.timeZone;
+    if (payload?.rule) context.rules.set(payload.rule.id, { ...context.rules.get(payload.rule.id), ...payload.rule, status: payload.state?.phase || context.rules.get(payload.rule.id)?.status });
+    if (tool === 'weatherping_rules_list' && Array.isArray(payload)) {
+      for (const rule of payload) context.rules.set(rule.id, { ...context.rules.get(rule.id), ...rule });
+    }
+    if (tool === 'weatherping_status') {
+      for (const [id, state] of Object.entries(payload?.rules || {})) {
+        context.rules.set(id, { ...context.rules.get(id), id, status: state?.phase || context.rules.get(id)?.status });
+      }
+    }
+  }
+  for (const rule of snapshot?.activeRules || []) context.rules.set(rule.id, { ...context.rules.get(rule.id), ...rule });
   const projected = [];
   for (const entry of list) {
     if (entry?.type !== 'event' || !entry.event) continue;
@@ -409,13 +672,10 @@ export function projectSessionRows(entries, t) {
         if (text) projected.push({ key, role: 'assistant', text });
       }
       if (event.type === 'tool/result') {
-        const message = event.data?.message;
-        const callId = message?.toolCallId || message?.source?.callId;
-        const name = calls.get(callId) || '';
-        if (!name.endsWith('weatherping_rule_upsert') && !name.endsWith('weatherping_rule_patch')) continue;
-        const text = message.content.find((part) => part.type === 'text')?.text;
-        const card = dryRunCard(JSON.parse(text || 'null'), t);
-        if (card) projected.push({ key, role: 'dryrun', card });
+        const result = readToolResult(entry, calls);
+        if (!result) continue;
+        const items = projectToolResult(result.tool, result.payload, t, context, result.call);
+        items.forEach((item, index) => projected.push({ ...item, key: `${key}-${index}` }));
       }
     } catch { /* A malformed event stays out of the compact drawer. */ }
   }

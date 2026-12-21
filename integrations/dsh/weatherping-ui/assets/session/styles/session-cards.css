@@ -153,6 +153,8 @@
 
 .wp-task-card {
   position: relative;
+  width: 100%;
+  min-width: 0;
   border-radius: 15px;
   border: 1px solid rgba(255, 255, 255, 0.085);
   overflow: hidden;
@@ -233,6 +235,7 @@
   gap: 8px;
   min-width: 0;
 }
+.wp-card-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .wp-card-title {
   font-size: 14.5px;
   font-weight: 600;
@@ -274,6 +277,8 @@
   color: #94A3B8;
   line-height: 1.48;
 }
+.wp-card-meta-lines, .wp-card-guidance { display: grid; gap: 4px; min-width: 0; }
+.wp-card-meta, .wp-card-warn { overflow-wrap: anywhere; }
 .wp-card-window {
   align-self: flex-start;
   font-size: 12px;
@@ -306,6 +311,7 @@
 }
 .wp-card-details summary::-webkit-details-marker { display: none; }
 .wp-card-details summary:hover { color: #CBD5E1; }
+.wp-card-details summary:focus-visible { outline: 2px solid #7DD3FC; outline-offset: 3px; border-radius: 4px; }
 .wp-card-details[open] .wp-chev { transform: rotate(90deg); }
 .wp-chev { display: inline-block; transition: transform 150ms ease; }
 .wp-card-details-body {
@@ -317,6 +323,8 @@
   color: #94A3B8;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
 /* Lightweight single-line feedback row (tick / set_location / delete) */
@@ -331,7 +339,13 @@
   border: 1px solid var(--wp-hairline);
   font-size: 12px;
   color: var(--wp-text-secondary);
+  line-height: 1.5;
 }
+.wp-feedback-line > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.wp-feedback-tag { flex: none; color: var(--wp-text-dim); font-size: 10px; }
+.wp-feedback-line.is-info .wp-dot-ok { background: var(--wp-accent); }
+.wp-feedback-line.is-error { color: var(--wp-danger); }
+.wp-feedback-line.is-error .wp-dot-ok { background: var(--wp-danger); }
 .wp-dot-ok {
   display: inline-block;
   width: 6px;
@@ -342,6 +356,36 @@
   vertical-align: middle;
 }
 
+/* Zero-Token rule switch: the only control embedded in a task card. */
+.wp-mini-switch {
+  position: relative;
+  width: 30px;
+  height: 17px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+  transition: background 180ms ease;
+}
+.wp-mini-switch.on { background: #38BDF8; }
+.wp-mini-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #FFF;
+  transition: transform 180ms var(--wp-ease-spring);
+}
+.wp-mini-switch.on::after { transform: translateX(13px); }
+.wp-mini-switch:disabled { opacity: .5; cursor: wait; }
+.wp-mini-switch:focus-visible { outline: 2px solid #7DD3FC; outline-offset: 3px; }
+
 @media (prefers-reduced-motion: reduce) {
   .wp-card-plate { animation: none !important; }
+  .wp-mini-switch, .wp-mini-switch::after, .wp-chev { transition: none !important; }
 }

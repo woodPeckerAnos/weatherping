@@ -12,11 +12,12 @@ window.__ModuleLoader__.load({
     const LOCALES = /*__WEATHERPING_LOCALES__*/;
     /*__WEATHERPING_UTILS__*/
     /*__WEATHERPING_MARKDOWN__*/
+    /*__WEATHERPING_BACKDROP_ENGINE__*/
+    const BACKDROPS = /*__WEATHERPING_BACKDROPS__*/;
 
     const POSITION_KEY = 'weatherping.orb.position.v1';
     const MUTE_KEY = 'weatherping.mutedUntil.v1';
     const SESSION_KEY = 'weatherping.sessionId.v1';
-    const ACK_KEY = 'weatherping.ruleAcknowledgements.v1';
     const MUTE_PATH = '/api/weatherping/mute';
     const TOGGLE_PATH = '/api/weatherping/rule/toggle';
     const PRESET_PATH = '/api/weatherping/preset';
@@ -42,14 +43,6 @@ window.__ModuleLoader__.load({
 
     function storedNumber(key) {
       try { return Number(localStorage.getItem(key)) || 0; } catch { return 0; }
-    }
-
-    function storedAcknowledgements(sessionKey) {
-      try {
-        if (!sessionKey) return new Set();
-        const saved = JSON.parse(localStorage.getItem(`${ACK_KEY}.${sessionKey}`) || '[]');
-        return new Set(Array.isArray(saved) ? saved.filter((key) => typeof key === 'string').slice(-100) : []);
-      } catch { return new Set(); }
     }
 
     function initialPosition() {
@@ -206,24 +199,53 @@ window.__ModuleLoader__.load({
         h(WeatherSessionTrigger, { onOpen: onOpenSession, t }));
     }
 
-    function DryRunCard({ card, acknowledged, onConfirm, onTune, t }) {
-      return h('div', { className: 'wp-dryrun-card', 'data-row': true },
-        h('div', { className: 'wp-dryrun-name', title: card.name }, card.name),
-        h('div', { className: 'wp-dryrun-condition', title: card.condition }, card.condition),
-        h('div', { className: 'wp-dryrun-verdict', title: card.verdict }, card.verdict),
-        h('div', { className: 'wp-dryrun-actions' },
-          h('button', { type: 'button', className: 'wp-text-button', disabled: acknowledged, onClick: onConfirm }, acknowledged ? t('confirmed') : t('confirm')),
-          h('button', { type: 'button', className: 'wp-text-button is-muted', onClick: onTune }, t('tune'))));
+    function TaskCard({ card, engine, onToggle, pending, t }) {
+      const canvasRef = useRef(null);
+      useEffect(() => {
+        if (!canvasRef.current) return undefined;
+        return engine.register(canvasRef.current, card.theme);
+      }, [engine, card.theme]);
+      const plate = BACKDROPS[card.theme] || BACKDROPS.clear;
+      return h('article', { className: `wp-task-card${card.hit ? ' is-hit' : ''}${card.kind === 'evaluation' ? ' is-compact' : ''}`, 'data-row': true, 'data-fx-theme': card.theme },
+        h('div', { className: 'wp-card-plate', style: { backgroundImage: `url("${plate}")` }, 'aria-hidden': true }),
+        h('div', { className: 'wp-card-scrim', 'aria-hidden': true }),
+        h('canvas', { className: 'wp-card-fx', ref: canvasRef, 'aria-hidden': true }),
+        h('div', { className: 'wp-card-body' },
+          h('div', { className: 'wp-card-head' },
+            h('div', { className: 'wp-card-title-wrap' },
+              h('span', { className: 'wp-card-title', title: card.name }, card.name),
+              card.opTag ? h('span', { className: 'wp-card-op-tag' }, card.opTag) : null),
+            h('div', { className: 'wp-card-controls' },
+              h('span', { className: `wp-card-pill ${card.status.tone}` }, card.status.text),
+              card.canToggle && card.toggleRule ? h('button', {
+                type: 'button', className: `wp-mini-switch${card.toggleRule.enabled ? ' on' : ''}`,
+                role: 'switch', 'aria-checked': card.toggleRule.enabled,
+                'aria-label': `${t('toggle')} ${card.name}`, title: t('toggle'), disabled: pending,
+                onClick: () => onToggle(card.toggleRule),
+              }) : null)),
+          card.condition ? h('div', { className: 'wp-card-cond' }, card.condition) : null,
+          card.constraints.length > 0 ? h('div', { className: 'wp-card-meta-lines' }, card.constraints.map((line, index) => h('div', { className: 'wp-card-meta', key: index }, line))) : null,
+          card.window ? h('div', { className: 'wp-card-window' }, card.window) : null,
+          card.metaLines.length > 0 ? h('div', { className: 'wp-card-meta-lines' }, card.metaLines.map((line, index) => h('div', { className: 'wp-card-meta', key: index }, line))) : null,
+          card.guidance.length > 0 ? h('div', { className: 'wp-card-guidance' }, card.guidance.map((line, index) => h('div', { className: 'wp-card-warn', key: index }, line))) : null,
+          card.details.length > 0 ? h('details', { className: 'wp-card-details' },
+            h('summary', null, h('span', { className: 'wp-chev', 'aria-hidden': true }, '▸'), card.detailsSummary),
+            h('div', { className: 'wp-card-details-body' }, card.details.map((line, index) => h('div', { key: index }, line)))) : null));
     }
 
-    function WeatherSessionDrawer({ rows, sending, error, input, setInput, onSend, onClose, onTune, sessionKey, t }) {
-      const [acknowledged, setAcknowledged] = useState(() => storedAcknowledgements(sessionKey));
+    function FeedbackLine({ row }) {
+      return h('div', { className: `wp-feedback-line is-${row.tone || 'ok'}`, 'data-row': true },
+        h('span', null, h('span', { className: 'wp-dot-ok', 'aria-hidden': true }), row.text),
+        h('span', { className: 'wp-feedback-tag' }, row.tag));
+    }
+
+    function WeatherSessionDrawer({ rows, sending, error, input, setInput, onSend, onClose, engine, onToggle, rulesPending, controlError, t }) {
       const bodyRef = useRef(null);
       const inputRef = useRef(null);
-      useEffect(() => { setAcknowledged(storedAcknowledgements(sessionKey)); }, [sessionKey]);
+      const followOutput = useRef(true);
       useEffect(() => {
         const body = bodyRef.current;
-        if (!body) return;
+        if (!body || !followOutput.current) return;
         const messageRows = body.querySelectorAll('[data-row]');
         const last = messageRows[messageRows.length - 1];
         // A long answer opens at its first line; short updates keep the tail in view.
@@ -239,26 +261,21 @@ window.__ModuleLoader__.load({
         h('header', { className: 'wp-drawer-head' },
           h('div', null, h('div', { className: 'wp-drawer-title' }, t('sessionTitle')), h('div', { className: 'wp-drawer-sub' }, t('sessionSub'))),
           h('button', { type: 'button', className: 'wp-link-subtle', onClick: onClose }, t('collapse'))),
-        h('div', { className: 'wp-drawer-body', ref: bodyRef },
+        h('div', { className: 'wp-drawer-body', ref: bodyRef, onScroll: (event) => {
+          const body = event.currentTarget;
+          followOutput.current = body.scrollHeight - body.scrollTop - body.clientHeight < 72;
+        } },
           rows.length === 0 ? h('div', { className: 'wp-drawer-empty' }, t('emptySession')) : h('div', { className: 'wp-flat-stream' }, rows.map((turn) =>
             h('section', { key: turn.key, className: 'wp-turn' },
               turn.user ? h('div', { className: 'wp-turn-user' }, turn.user.text) : null,
               turn.items.length > 0 ? h('div', { className: 'wp-turn-assistant' }, turn.items.map((row) => {
-                if (row.role === 'dryrun') return h(DryRunCard, {
-                  key: row.key, card: row.card, acknowledged: acknowledged.has(row.key), t,
-              onConfirm: () => setAcknowledged((previous) => {
-                const next = new Set(previous).add(row.key);
-                if (sessionKey) {
-                  try { localStorage.setItem(`${ACK_KEY}.${sessionKey}`, JSON.stringify([...next].slice(-100))); } catch { /* acknowledgement remains in memory */ }
-                }
-                return next;
-              }),
-                  onTune: () => { onTune(row.card); requestAnimationFrame(() => inputRef.current?.focus()); },
-                });
+                if (row.card) return h(TaskCard, { key: row.key, card: row.card, engine, onToggle, pending: rulesPending.has(row.card.id), t });
+                if (row.role === 'feedback') return h(FeedbackLine, { key: row.key, row });
                 return h(Markdown, { key: row.key, text: row.text });
               })) : null))),
           sending ? h('div', { className: 'wp-drawer-busy', role: 'status' }, t('thinking')) : null,
-          error ? h('div', { className: 'wp-control-error', role: 'alert' }, error) : null),
+          error ? h('div', { className: 'wp-control-error', role: 'alert' }, error) : null,
+          controlError ? h('div', { className: 'wp-control-error', role: 'alert' }, controlError) : null),
         h('footer', { className: 'wp-drawer-foot' },
           h('div', { className: 'wp-pop-entry' },
             h('input', {
@@ -271,6 +288,7 @@ window.__ModuleLoader__.load({
     }
 
     function WeatherRoot({ ctx, t }) {
+      const backdropEngine = useMemo(() => new WeatherBackdropEngine({ calmFps: 30 }), []);
       const [snapshot, setSnapshot] = useState(EMPTY_SNAPSHOT);
       const [connected, setConnected] = useState(false);
       const [popoverOpen, setPopoverOpen] = useState(false);
@@ -289,7 +307,6 @@ window.__ModuleLoader__.load({
       const [rows, setRows] = useState([]);
       const [sending, setSending] = useState(false);
       const [sessionRunning, setSessionRunning] = useState(false);
-      const [sessionId, setSessionId] = useState('');
       const [sessionError, setSessionError] = useState('');
       const [drawerInput, setDrawerInput] = useState('');
       const anchorRef = useRef(null);
@@ -305,6 +322,8 @@ window.__ModuleLoader__.load({
       const sessionRef = useRef(null);
       const unsubscribeSession = useRef(null);
       const pendingSession = useRef(null);
+      const snapshotRef = useRef(snapshot);
+      snapshotRef.current = snapshot;
       const muted = mutedUntil > Date.now();
       const targetOrb = resolveOrbState(snapshot, connected);
       const [orbState, setOrbState] = useState(targetOrb);
@@ -346,7 +365,8 @@ window.__ModuleLoader__.load({
         clearTimeout(alertTimer.current);
         unsubscribeSession.current?.();
         sessionRef.current?.release();
-      }, []);
+        backdropEngine.destroy();
+      }, [backdropEngine]);
 
       const applyMuteState = useCallback((result) => {
         if (result?.desktop !== true || typeof result.mutedUntil !== 'number') return;
@@ -472,15 +492,18 @@ window.__ModuleLoader__.load({
 
       const refreshRows = useCallback((reference) => {
         try {
-          setRows(projectSessionRows(reference.binding.eventSource.getSnapshot().entries, t));
+          setRows(projectSessionRows(reference.binding.eventSource.getSnapshot().entries, t, snapshotRef.current));
         } catch (error) {
           setSessionError(error instanceof Error ? error.message : String(error));
         }
       }, [t]);
 
+      useEffect(() => {
+        if (sessionRef.current) refreshRows(sessionRef.current);
+      }, [snapshot, refreshRows]);
+
       const attachSession = useCallback((reference) => {
         unsubscribeSession.current?.();
-        setSessionId(reference.sessionId);
         const update = () => refreshRows(reference);
         const updateRunning = () => {
           const state = reference.binding.session.getSnapshot();
@@ -605,8 +628,7 @@ window.__ModuleLoader__.load({
         }) : null),
         drawerOpen ? h(WeatherSessionDrawer, {
           rows, sending: sending || sessionRunning, error: sessionError, input: drawerInput, setInput: setDrawerInput,
-          onSend: sendWeather, onClose: closeSession, onTune: (card) => setDrawerInput(t('tunePrompt').replace('{id}', card.id)), t,
-          sessionKey: sessionId ? `weatherping:${sessionId}` : '',
+          onSend: sendWeather, onClose: closeSession, engine: backdropEngine, onToggle, rulesPending, controlError, t,
         }) : null);
     }
 

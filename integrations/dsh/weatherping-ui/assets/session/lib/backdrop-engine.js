@@ -22,14 +22,20 @@ export class WeatherBackdropEngine {
       (entries) => {
         for (const entry of entries) {
           const rec = this.cards.get(entry.target);
-          if (rec) rec.visible = entry.isIntersecting;
+          if (rec) {
+            rec.visible = entry.isIntersecting;
+            this._syncPlate(rec);
+          }
         }
         this._ensureLoop();
       },
       { threshold: 0.05 }
     );
 
-    this._onVis = () => this._ensureLoop();
+    this._onVis = () => {
+      for (const rec of this.cards.values()) this._syncPlate(rec);
+      this._ensureLoop();
+    };
     document.addEventListener("visibilitychange", this._onVis);
   }
 
@@ -38,7 +44,9 @@ export class WeatherBackdropEngine {
   }
 
   register(canvas, kind = "clear") {
+    if (this.cards.has(canvas)) this.unregister(canvas);
     const rec = {
+      canvas,
       kind,
       visible: true,
       seed: Math.random() * 100,
@@ -47,17 +55,22 @@ export class WeatherBackdropEngine {
     this.cards.set(canvas, rec);
     this.observer.observe(canvas);
     this._drawOne(canvas, rec, this.elapsed);
+    this._syncPlate(rec);
     this._ensureLoop();
     return () => this.unregister(canvas);
   }
 
   unregister(canvas) {
+    const rec = this.cards.get(canvas);
+    if (rec) { rec.visible = false; this._syncPlate(rec); }
     this.observer.unobserve(canvas);
     this.cards.delete(canvas);
+    this._ensureLoop();
   }
 
   destroy() {
     if (this.rafId) cancelAnimationFrame(this.rafId);
+    this.rafId = null;
     this.observer.disconnect();
     document.removeEventListener("visibilitychange", this._onVis);
     this.cards.clear();
@@ -112,6 +125,11 @@ export class WeatherBackdropEngine {
     return false;
   }
 
+  _syncPlate(rec) {
+    const plate = rec.canvas.parentElement?.querySelector('.wp-card-plate');
+    if (plate) plate.style.animationPlayState = rec.visible && !document.hidden && !this.reducedMotion ? 'running' : 'paused';
+  }
+
   _ensureLoop() {
     if (!this._hasVisibleCards()) {
       if (this.rafId) {
@@ -152,6 +170,7 @@ export class WeatherBackdropEngine {
       canvas.height = Math.round(h * dpr);
     }
     const ctx = canvas.getContext("2d");
+    if (!ctx) return;
     ctx.save();
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, w, h);

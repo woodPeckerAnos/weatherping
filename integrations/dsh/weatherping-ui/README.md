@@ -35,7 +35,11 @@ Bearer Token 只存在于 Host 进程，不进入浏览器、localStorage、规�
 
 - **天气球**：44px，默认右侧中上部，拖拽后吸附左右边缘并持久化位置。常态以 `--wp-speed: 1.85` 放慢动效，悬停为 `0.85`，页面隐藏时暂停。新通知展开最长 18 个 Unicode 字符的单行胶囊，6 秒后缩回并保留未读角标；重放首次 `ready` 历史不会展开胶囊。悬停提示只显示功能性信息（温度、天气、断线/过期状态、静音），不出现品牌名；键盘聚焦时同样显示。
 - **态势浮层**：304px 宽、22px 内边距、20px 区块间距，半透明毛玻璃面板。只有三个区块：实况与静音、监测开关、会话入口；无图表、规则表达式、日志或多层卡片。默认显示前两条规则，“查看全部 →” 展开全部监测并附带每条的状态（待机/确认中/已播报/命中中/已完成/已过期），“收起” 折叠。未配置地点或无规则时显示两步冷启动。弹出方向随球体象限翻转，长内容在浮层内滚动。
-- **天气会话**：按需创建或复用一个独立 Session，使用 `weatherping` preset 的 weatherping-only 工具 allowlist。抽屉直接读取该 Session 的事件流，只展示用户本人发送的消息（`source.kind === 'user'`）与助手回复，注入的运行时上下文不显示；`weatherping_rule_upsert` / `weatherping_rule_patch` 结果显示为规则名、自然语言条件、试算结论与确认/微调操作。确认不会再次提交已经保存的规则，微调只预填草稿，需用户再次发送。
+- **天气会话**：按需创建或复用一个独立 Session，使用 `weatherping` preset 的 weatherping-only 工具 allowlist。抽屉直接读取该 Session 的事件流，只展示用户本人发送的消息（`source.kind === 'user'`）与助手回复，注入的运行时上下文不显示。每轮是 20px 间距和细分割线区隔的扁平流：用户消息只有左侧竖线，助手 Markdown、工具卡片和轻反馈按事件顺序自然穿插，无 Tab 或聊天气泡。
+
+`weatherping_rule_upsert` / `weatherping_rule_patch` 与 `weatherping_rules_list` 使用统一的动态大气任务卡：主题按命中/预警、降水/湿度、晴风的优先级选择，展示规则名、状态、带单位条件、非默认约束、首个达标时段、原始警告及折叠详情。列表卡结合同源快照补当前 phase，右上角开关直接经 Host 启停，不消耗 Token。`weatherping_evaluate` 生成精简试算卡，`weatherping_status` 生成系统概览卡；地点设置、启停、删除、tick 和测试通知只生成单行轻反馈。
+
+助手 Markdown 由零依赖渲染器转义后输出，原始 HTML 不会注入，链接仅允许 HTTP(S)，未闭合代码围栏和强调语法可安全流式显示。卡片 WebP、遮罩和可选择 DOM 前景共用同一个 `WeatherBackdropEngine`；共享 RAF 限制为 30fps，IntersectionObserver、页面可见性和 reduced-motion 会停帧，卡片卸载时注销画布。
 
 规则开关与办公预设是经 Host 的一次显式 MCP 调用，不使用模型。后台状态变化只依赖同源 SSE 的 `weather_snapshot`，没有前端 MCP 轮询。非降水/断线类天空态切换防抖 30 秒，降水、雷暴、断线与恢复立即反映。`stale` 只在 daemon 没有任何处于 `staleAfterMinutes` 有效期内的观测时为真，调度器会在源过期边界主动唤醒并推送新快照。
 
@@ -43,7 +47,7 @@ Bearer Token 只存在于 Host 进程，不进入浏览器、localStorage、规�
 
 “静音 1h”在浏览器记录到期时间，并通过 `/api/weatherping/mute` 调用 notifier 的 Host 服务（`weatherpingNotifier`）。静音期间不展开预警胶囊、不弹桌面通知；规则与 daemon 继续运行。显式配置的 `WEATHERPING_DSH_SESSION_ID` 会话渠道不属于桌面静音范围。再次点击可恢复；请求失败会回滚到原状态并在浮层显示原因。未安装 notifier 时静音只作用于球体。Host 重启会重置 notifier 的静音状态；已经交给操作系统的通知无法召回。
 
-天气球位置、静音到期时间、天气 Session id 与按 daemon+Session 隔离的试算确认记录使用浏览器 `localStorage`。会话消息保存在 DSH 自己的 Session 存储中。只有打开天气会话并发送提示词才消耗 Token；打开空白抽屉、查看快照、拖拽、切换规则或静音都不会发起模型请求。
+天气球位置、静音到期时间与天气 Session id 使用浏览器 `localStorage`。会话消息保存在 DSH 自己的 Session 存储中。只有打开天气会话并发送提示词才消耗 Token；打开空白抽屉、查看快照、拖拽、切换规则或静音都不会发起模型请求。
 
 ## 开发与验证
 
