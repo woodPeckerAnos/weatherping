@@ -9,8 +9,10 @@ for (const { state, asset } of manifest.orbStates) orbs[state] = await read(`ass
 const badges = {};
 for (const [state, asset] of Object.entries(manifest.badges)) badges[state] = await read(`assets/${asset}`);
 const utils = (await read('lib/ui-utils.js')).replace(/^export /gm, '');
+const markdown = (await read('assets/session/lib/render-markdown.js')).replace(/^export /gm, '');
 const baseCss = await read('assets/styles/weatherping-orb.css');
 const componentCss = await read('client.css');
+const sessionCss = await read('assets/session/styles/session-cards.css');
 const locales = {
   zh: JSON.parse(await read('locale/zh.json')).ui,
   en: JSON.parse(await read('locale/en.json')).ui,
@@ -20,8 +22,10 @@ const replacements = {
   '/*__WEATHERPING_BADGES__*/': () => JSON.stringify(badges),
   '/*__WEATHERPING_BASE_CSS__*/': () => JSON.stringify(baseCss),
   '/*__WEATHERPING_COMPONENT_CSS__*/': () => JSON.stringify(componentCss),
+  '/*__WEATHERPING_SESSION_CSS__*/': () => JSON.stringify(sessionCss),
   '/*__WEATHERPING_LOCALES__*/': () => JSON.stringify(locales),
   '/*__WEATHERPING_UTILS__*/': () => utils,
+  '/*__WEATHERPING_MARKDOWN__*/': () => markdown,
 };
 let template = await read('client.template.js');
 for (const [marker, value] of Object.entries(replacements)) {

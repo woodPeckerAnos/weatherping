@@ -19,7 +19,8 @@ export function orbTransitionDelay(target) {
 
 export function compactNotification(notification, maximum = 18) {
   const source = `${notification.title || 'WeatherPing'} · ${notification.body || ''}`.replace(/\s+/g, ' ').trim();
-  return Array.from(source).slice(0, maximum).join('');
+  const characters = Array.from(source);
+  return characters.length > maximum ? `${characters.slice(0, maximum - 1).join('')}…` : source;
 }
 
 /** Every inline instance gets its own SVG paint-server/clip-path namespace. */
@@ -206,33 +207,55 @@ export function dryRunCard(payload, t) {
   };
 }
 
+function messageText(message) {
+  const content = Array.isArray(message?.content) ? message.content : [];
+  return content.filter((part) => part?.type === 'text' && typeof part.text === 'string').map((part) => part.text).join('\n').trim();
+}
+
 /** Fold only the weather drawer’s visible rows from the authoritative log. */
 export function projectSessionRows(entries, t) {
+  const list = Array.isArray(entries) ? entries : [];
   const calls = new Map();
-  for (const entry of entries) {
+  for (const entry of list) {
     const event = entry?.event;
-    if (entry?.type === 'event' && event?.type === 'tool/call') calls.set(event.data.callId, event.data.name);
+    if (entry?.type === 'event' && event?.type === 'tool/call') calls.set(event.data?.callId, event.data?.name);
   }
-  const rows = [];
-  for (const entry of entries) {
-    if (entry?.type !== 'event') continue;
+  const projected = [];
+  for (const entry of list) {
+    if (entry?.type !== 'event' || !entry.event) continue;
     const event = entry.event;
     const key = `${event.seq}-${event.type}`;
-    if (event.type === 'user/message' || event.type === 'assistant/message') {
-      const text = event.data.message.content.filter((part) => part.type === 'text').map((part) => part.text).join('\n').trim();
-      if (text) rows.push({ key, role: event.type === 'user/message' ? 'user' : 'assistant', text });
-    }
-    if (event.type === 'tool/result') {
-      const message = event.data.message;
-      const callId = message.toolCallId || message.source?.callId;
-      const name = calls.get(callId) || '';
-      if (!name.endsWith('weatherping_rule_upsert') && !name.endsWith('weatherping_rule_patch')) continue;
-      try {
+    try {
+      if (event.type === 'user/message') {
+        // `user/message` data IS the UserMessage; injected context shares the type under another source kind.
+        const kind = event.data?.source?.kind;
+        if (kind && kind !== 'user') continue;
+        const text = messageText(event.data);
+        if (text) projected.push({ key, role: 'user', text });
+      }
+      if (event.type === 'assistant/message') {
+        const text = messageText(event.data?.message);
+        if (text) projected.push({ key, role: 'assistant', text });
+      }
+      if (event.type === 'tool/result') {
+        const message = event.data?.message;
+        const callId = message?.toolCallId || message?.source?.callId;
+        const name = calls.get(callId) || '';
+        if (!name.endsWith('weatherping_rule_upsert') && !name.endsWith('weatherping_rule_patch')) continue;
         const text = message.content.find((part) => part.type === 'text')?.text;
         const card = dryRunCard(JSON.parse(text || 'null'), t);
-        if (card) rows.push({ key, role: 'dryrun', card });
-      } catch { /* A malformed tool result stays out of the compact drawer. */ }
-    }
+        if (card) projected.push({ key, role: 'dryrun', card });
+      }
+    } catch { /* A malformed event stays out of the compact drawer. */ }
   }
-  return rows.slice(-100);
+  // Cap raw content first, then fold each user message and every following
+  // assistant/tool projection into one chronological flat turn.
+  const turns = [];
+  for (const row of projected.slice(-100)) {
+    if (row.role === 'user' || turns.length === 0) {
+      turns.push({ key: row.key, role: 'turn', user: row.role === 'user' ? { key: row.key, text: row.text } : null, items: [] });
+    }
+    if (row.role !== 'user') turns[turns.length - 1].items.push(row);
+  }
+  return turns;
 }

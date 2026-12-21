@@ -92,13 +92,35 @@ test('dry-run cards use the DSH locale service for conditions and verdicts', () 
 test('weather drawer folds durable messages and pairs tool calls with results', () => {
   const result = { ok: true, rule, warnings: ['预告不足'], trial: { assessment: true, degraded: false } };
   const rows = projectSessionRows([
-    { type: 'event', event: { seq: 1, type: 'user/message', data: { message: { content: [{ type: 'text', text: '关窗提醒' }] } } } },
+    { type: 'event', event: { seq: 1, type: 'user/message', data: { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '关窗提醒' }] } } },
+    { type: 'event', event: { seq: 2, type: 'user/message', data: { role: 'user', source: { kind: 'runtime-context', form: 'snapshot' }, content: [{ type: 'text', text: '<system-reminder>…</system-reminder>' }] } } },
     { type: 'event', event: { seq: 2, type: 'tool/call', data: { callId: 'c1', name: 'mcp__weatherping__weatherping_rule_upsert', arguments: '{}' } } },
     { type: 'event', event: { seq: 3, type: 'tool/result', data: { message: { toolCallId: 'c1', content: [{ type: 'text', text: JSON.stringify(result) }] } } } },
     { type: 'event', event: { seq: 4, type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '已创建并完成试算。' }] } } } },
+    { type: 'transient', event: { seq: 5, type: 'assistant/live-chunk', data: { chunk: {} } } },
+    { type: 'event', event: { seq: 6, type: 'user/message', data: { role: 'user', source: { kind: 'user' } } } },
   ]);
-  assert.deepEqual(rows.map((row) => row.role), ['user', 'dryrun', 'assistant']);
-  assert.match(rows[1].card.verdict, /1 条视野警告/);
+  assert.deepEqual(rows.map((row) => row.role), ['turn']);
+  assert.equal(rows[0].user.text, '关窗提醒');
+  assert.deepEqual(rows[0].items.map((row) => row.role), ['dryrun', 'assistant']);
+  assert.match(rows[0].items[0].card.verdict, /1 条视野警告/);
+});
+
+test('session projection keeps assistant text and cards in event order within each turn', () => {
+  const result = { ok: true, rule, warnings: [], trial: { assessment: false, degraded: false } };
+  const entries = [
+    { type: 'event', event: { seq: 1, type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '先检查规则。' }] } } } },
+    { type: 'event', event: { seq: 2, type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '第一条' }] } } },
+    { type: 'event', event: { seq: 3, type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '创建前说明' }] } } } },
+    { type: 'event', event: { seq: 4, type: 'tool/call', data: { callId: 'c1', name: 'weatherping_rule_upsert' } } },
+    { type: 'event', event: { seq: 5, type: 'tool/result', data: { message: { toolCallId: 'c1', content: [{ type: 'text', text: JSON.stringify(result) }] } } } },
+    { type: 'event', event: { seq: 6, type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '创建后补充' }] } } } },
+    { type: 'event', event: { seq: 7, type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '第二条' }] } } },
+  ];
+  const turns = projectSessionRows(entries);
+  assert.deepEqual(turns.map((turn) => turn.user?.text ?? null), [null, '第一条', '第二条']);
+  assert.deepEqual(turns[1].items.map((item) => item.role), ['assistant', 'dryrun', 'assistant']);
+  assert.deepEqual(turns[1].items.filter((item) => item.role === 'assistant').map((item) => item.text), ['创建前说明', '创建后补充']);
 });
 
 test('weather subscription uses the Host route, reports disconnect and reconnects', async () => {

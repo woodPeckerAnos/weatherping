@@ -8,8 +8,10 @@ window.__ModuleLoader__.load({
     const BADGES = /*__WEATHERPING_BADGES__*/;
     const BASE_CSS = /*__WEATHERPING_BASE_CSS__*/;
     const COMPONENT_CSS = /*__WEATHERPING_COMPONENT_CSS__*/;
+    const SESSION_CSS = /*__WEATHERPING_SESSION_CSS__*/;
     const LOCALES = /*__WEATHERPING_LOCALES__*/;
     /*__WEATHERPING_UTILS__*/
+    /*__WEATHERPING_MARKDOWN__*/
 
     const POSITION_KEY = 'weatherping.orb.position.v1';
     const MUTE_KEY = 'weatherping.mutedUntil.v1';
@@ -23,6 +25,11 @@ window.__ModuleLoader__.load({
       'rain-light': 'rainLight', snow: 'snow', windy: 'windy', 'fog-haze': 'fogHaze',
       cloudy: 'cloudy', 'clear-night': 'clearNight', 'clear-day': 'clearDay',
     };
+    const PHASE_LABELS = {
+      idle: 'phaseIdle', pending: 'phasePending', announced: 'phaseAnnounced',
+      firing: 'phaseFiring', done: 'phaseDone', expired: 'phaseExpired',
+    };
+    const PHASE_ORDER = ['firing', 'announced', 'pending', 'idle', 'done', 'expired'];
 
     function remoteValue(result) {
       if (result && typeof result === 'object' && 'ok' in result) {
@@ -68,7 +75,23 @@ window.__ModuleLoader__.load({
         muted ? h('path', { d: 'M4 4l16 16', strokeLinecap: 'round' }) : null);
     }
 
-    function WeatherOrb({ anchorRef, triggerRef, position, dragging, snapping, motion, alerting, alertText, unread, state, source, popoverOpen, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onKeyDown, t, children }) {
+    function Markdown({ text }) {
+      const html = useMemo(() => renderMarkdown(text), [text]);
+      return h('div', { className: 'wp-md', 'data-row': true, dangerouslySetInnerHTML: { __html: html } });
+    }
+
+    /** Enabled rules first, then the most active phase; snapshot order breaks ties. */
+    function orderedRules(rules) {
+      const rank = (rule) => {
+        const index = PHASE_ORDER.indexOf(rule.status);
+        return (rule.enabled ? 0 : 100) + (index < 0 ? PHASE_ORDER.indexOf('idle') : index);
+      };
+      return rules.map((rule, index) => ({ rule, index }))
+        .sort((a, b) => rank(a.rule) - rank(b.rule) || a.index - b.index)
+        .map((entry) => entry.rule);
+    }
+
+    function WeatherOrb({ anchorRef, triggerRef, position, dragging, snapping, motion, alerting, alertText, unread, state, source, tip, popoverOpen, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onKeyDown, t, children }) {
       const badge = unread || alerting ? 'alert' : source === 'hardware' || source === 'cloud' ? source : null;
       return h('div', {
         ref: anchorRef,
@@ -90,13 +113,15 @@ window.__ModuleLoader__.load({
             h(Artwork, { state, className: 'wp-orb-art' }),
             badge ? h(Artwork, { state: badge, badge: true, className: 'wp-orb-badge' }) : null),
           h('span', { className: 'wp-alert-text', 'aria-live': 'polite' }, alertText)),
-        h('span', { className: 'wp-hover-tip' }, `${t(STATE_LABELS[state] || 'standby')} · WeatherPing`),
+        h('span', { className: 'wp-hover-tip', 'aria-hidden': true }, tip),
         children);
     }
 
-    function RuleSwitch({ rule, pending, onToggle, t }) {
+    function RuleSwitch({ rule, pending, onToggle, t, showStatus = false }) {
+      const phase = showStatus && rule.enabled && PHASE_LABELS[rule.status] ? rule.status : '';
       return h('div', { className: 'wp-rule-row' },
         h('span', { className: `wp-rule-name${rule.enabled ? '' : ' is-off'}`, title: rule.name }, rule.name),
+        phase ? h('span', { className: `wp-rule-status is-${phase}` }, t(PHASE_LABELS[phase])) : null,
         h('button', {
           type: 'button', className: 'wp-switch', role: 'switch', 'aria-checked': rule.enabled,
           'aria-label': `${t('toggle')} ${rule.name}`, disabled: pending,
@@ -117,17 +142,26 @@ window.__ModuleLoader__.load({
     }
 
     function WeatherGlancePopover({ snapshot, connected, orbState, notification, muted, mutePending, rulesPending, controlError, onMute, onToggle, onPreset, onOpenSession, anchorRef, t }) {
-      const active = snapshot.activeRules.filter((rule) => rule.enabled).length;
-      const cold = !snapshot.configured || snapshot.activeRules.length === 0;
+      const [expanded, setExpanded] = useState(false);
+      const rules = snapshot.activeRules;
+      const ordered = orderedRules(rules);
+      const active = rules.filter((rule) => rule.enabled).length;
+      const cold = !snapshot.configured || rules.length === 0;
       const temperature = snapshot.condition.tempC;
-      const available = anchorRef.current?.getBoundingClientRect().top < window.innerHeight * .52
-        ? window.innerHeight - (anchorRef.current?.getBoundingClientRect().bottom || 0) - 26
-        : (anchorRef.current?.getBoundingClientRect().top || 300) - 26;
+      const anchorRect = anchorRef.current?.getBoundingClientRect();
+      const available = (anchorRect?.top ?? 300) < window.innerHeight * .52
+        ? window.innerHeight - (anchorRect?.bottom ?? 0) - 26
+        : (anchorRect?.top ?? 300) - 26;
       const sourceText = !connected ? t('reconnecting') :
         t(snapshot.sourcePrimary === 'hardware' ? 'localSource' : snapshot.sourcePrimary === 'cloud' ? 'cloudSource' : 'noSource');
       const conditionText = notification ? compactNotification(notification) : !connected ? t('offline') :
         snapshot.stale || orbState === 'offline' ? t('staleData') :
           snapshot.condition.clearingHold ? t('clearingHold') : t(STATE_LABELS[orbState] || 'standby');
+      const dotClass = !connected || snapshot.stale || orbState === 'offline' || orbState === 'standby' ? 'is-hold'
+        : snapshot.sourcePrimary === 'cloud' ? 'is-cloud' : '';
+      const summary = active > 0
+        ? `${active} ${t('runningRules')}${rules.length > active ? ` · ${t('total')} ${rules.length}` : ''}`
+        : t('allPaused');
       return h('section', { className: 'wp-popover', 'aria-label': t('glance'), style: { maxHeight: `${Math.max(250, available)}px` } },
         h('div', { className: 'wp-pop-hero' },
           h('div', { className: 'wp-pop-hero-main' },
@@ -138,11 +172,13 @@ window.__ModuleLoader__.load({
                 className: 'wp-pop-condition',
                 title: notification ? `${notification.title}\n${notification.body}` : undefined,
                 'aria-label': notification ? `${notification.title} ${notification.body}` : undefined,
-              }, `${conditionText} · ${sourceText}`))),
+              }, h('span', { className: `wp-src-dot ${dotClass}`, 'aria-hidden': true }),
+                h('span', { className: 'wp-pop-condition-text' }, `${conditionText} · ${sourceText}`)))),
           h('button', {
-            type: 'button', className: 'wp-icon-button', title: muted ? t('unmute') : t('mute'),
+            type: 'button', className: 'wp-snooze', title: muted ? t('unmute') : t('mute'),
             'aria-label': muted ? t('unmute') : t('mute'), 'aria-pressed': muted, disabled: mutePending, onClick: onMute,
-          }, h(BellIcon, { muted }))),
+          }, h(BellIcon, { muted }), h('span', null, muted ? t('mutedShort') : t('muteShort')))),
+        h('hr', { className: 'wp-divider' }),
         cold ? h('div', { className: 'wp-cold-start' },
           h('div', { className: 'wp-cold-step' },
             h('strong', null, snapshot.configured ? t('locationReady') : t('locationMissing')),
@@ -154,23 +190,30 @@ window.__ModuleLoader__.load({
               rulesPending.has('preset') ? t('enabling') : t('enablePreset')))))
           : h('div', { className: 'wp-pop-rules' },
             h('div', { className: 'wp-rule-summary' },
-              `${active} ${t('runningRules')}${snapshot.activeRules.length > 2 ? ` · ${t('total')} ${snapshot.activeRules.length}` : ''}`),
-            snapshot.activeRules.slice(0, 2).map((rule) => h(RuleSwitch, {
-              key: rule.id, rule, pending: rulesPending.has(rule.id), onToggle, t,
-            }))),
+              h('span', null, summary),
+              h('button', {
+                type: 'button', className: `wp-link-subtle wp-view-toggle${expanded ? ' is-open' : ''}`, 'aria-expanded': expanded,
+                onClick: () => setExpanded((value) => !value),
+              }, h('span', null, expanded ? t('showLess') : t('viewAll')),
+                h('svg', { className: 'wp-chevron', viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, 'aria-hidden': true },
+                  h('path', { d: 'M6 4l4 4-4 4', strokeLinecap: 'round', strokeLinejoin: 'round' })))),
+            h('div', { className: `wp-rule-list${expanded ? ' is-expanded' : ''}` },
+              (expanded ? ordered : ordered.slice(0, 2)).map((rule) => h(RuleSwitch, {
+                key: rule.id, rule, pending: rulesPending.has(rule.id), onToggle, t, showStatus: expanded,
+              })))),
         controlError ? h('div', { className: 'wp-control-error', role: 'status' }, controlError) : null,
         h('hr', { className: 'wp-divider' }),
         h(WeatherSessionTrigger, { onOpen: onOpenSession, t }));
     }
 
     function DryRunCard({ card, acknowledged, onConfirm, onTune, t }) {
-      return h('div', { className: 'wp-dryrun-card' },
+      return h('div', { className: 'wp-dryrun-card', 'data-row': true },
         h('div', { className: 'wp-dryrun-name', title: card.name }, card.name),
         h('div', { className: 'wp-dryrun-condition', title: card.condition }, card.condition),
         h('div', { className: 'wp-dryrun-verdict', title: card.verdict }, card.verdict),
         h('div', { className: 'wp-dryrun-actions' },
           h('button', { type: 'button', className: 'wp-text-button', disabled: acknowledged, onClick: onConfirm }, acknowledged ? t('confirmed') : t('confirm')),
-          h('button', { type: 'button', className: 'wp-text-button', onClick: onTune }, t('tune'))));
+          h('button', { type: 'button', className: 'wp-text-button is-muted', onClick: onTune }, t('tune'))));
     }
 
     function WeatherSessionDrawer({ rows, sending, error, input, setInput, onSend, onClose, onTune, sessionKey, t }) {
@@ -178,16 +221,31 @@ window.__ModuleLoader__.load({
       const bodyRef = useRef(null);
       const inputRef = useRef(null);
       useEffect(() => { setAcknowledged(storedAcknowledgements(sessionKey)); }, [sessionKey]);
-      useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight; }, [rows.length, sending]);
+      useEffect(() => {
+        const body = bodyRef.current;
+        if (!body) return;
+        const messageRows = body.querySelectorAll('[data-row]');
+        const last = messageRows[messageRows.length - 1];
+        // A long answer opens at its first line; short updates keep the tail in view.
+        if (last?.classList.contains('wp-md') && last.offsetHeight > body.clientHeight * .7) {
+          const top = last.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
+          body.scrollTop = Math.max(0, top - 24);
+          return;
+        }
+        body.scrollTop = body.scrollHeight;
+      }, [rows, sending]);
       useEffect(() => { if (!sending) inputRef.current?.focus(); }, [sending]);
       return h('aside', { className: 'wp-weather-drawer', 'aria-label': t('sessionTitle') },
         h('header', { className: 'wp-drawer-head' },
           h('div', null, h('div', { className: 'wp-drawer-title' }, t('sessionTitle')), h('div', { className: 'wp-drawer-sub' }, t('sessionSub'))),
-          h('button', { type: 'button', className: 'wp-text-button', onClick: onClose }, t('collapse'))),
+          h('button', { type: 'button', className: 'wp-link-subtle', onClick: onClose }, t('collapse'))),
         h('div', { className: 'wp-drawer-body', ref: bodyRef },
-          rows.length === 0 ? h('div', { className: 'wp-drawer-empty' }, t('emptySession')) : rows.map((row) => {
-            if (row.role === 'dryrun') return h(DryRunCard, {
-              key: row.key, card: row.card, acknowledged: acknowledged.has(row.key), t,
+          rows.length === 0 ? h('div', { className: 'wp-drawer-empty' }, t('emptySession')) : h('div', { className: 'wp-flat-stream' }, rows.map((turn) =>
+            h('section', { key: turn.key, className: 'wp-turn' },
+              turn.user ? h('div', { className: 'wp-turn-user' }, turn.user.text) : null,
+              turn.items.length > 0 ? h('div', { className: 'wp-turn-assistant' }, turn.items.map((row) => {
+                if (row.role === 'dryrun') return h(DryRunCard, {
+                  key: row.key, card: row.card, acknowledged: acknowledged.has(row.key), t,
               onConfirm: () => setAcknowledged((previous) => {
                 const next = new Set(previous).add(row.key);
                 if (sessionKey) {
@@ -195,20 +253,21 @@ window.__ModuleLoader__.load({
                 }
                 return next;
               }),
-              onTune: () => onTune(row.card),
-            });
-            return h('div', { key: row.key, className: row.role === 'user' ? 'wp-msg-user' : 'wp-msg-agent' }, row.text);
-          }),
-          sending ? h('div', { className: 'wp-drawer-empty', role: 'status' }, t('thinking')) : null,
+                  onTune: () => { onTune(row.card); requestAnimationFrame(() => inputRef.current?.focus()); },
+                });
+                return h(Markdown, { key: row.key, text: row.text });
+              })) : null))),
+          sending ? h('div', { className: 'wp-drawer-busy', role: 'status' }, t('thinking')) : null,
           error ? h('div', { className: 'wp-control-error', role: 'alert' }, error) : null),
         h('footer', { className: 'wp-drawer-foot' },
-          h('input', {
-            ref: inputRef,
-            className: 'wp-entry-input', value: input, placeholder: t('sessionPlaceholder'), 'aria-label': t('sessionPlaceholder'),
-            disabled: sending, onChange: (event) => setInput(event.target.value),
-            onKeyDown: (event) => { if (event.key === 'Enter' && input.trim() && !sending) { event.preventDefault(); onSend(input); } },
-          }),
-          h('button', { type: 'button', className: 'wp-entry-go', disabled: sending || !input.trim(), onClick: () => onSend(input) }, t('send'))));
+          h('div', { className: 'wp-pop-entry' },
+            h('input', {
+              ref: inputRef,
+              className: 'wp-entry-input', value: input, placeholder: t('sessionPlaceholder'), 'aria-label': t('sessionPlaceholder'),
+              disabled: sending, onChange: (event) => setInput(event.target.value),
+              onKeyDown: (event) => { if (event.key === 'Enter' && input.trim() && !sending) { event.preventDefault(); onSend(input); } },
+            }),
+            h('button', { type: 'button', className: 'wp-entry-go', disabled: sending || !input.trim(), onClick: () => onSend(input) }, t('send')))));
     }
 
     function WeatherRoot({ ctx, t }) {
@@ -249,6 +308,12 @@ window.__ModuleLoader__.load({
       const muted = mutedUntil > Date.now();
       const targetOrb = resolveOrbState(snapshot, connected);
       const [orbState, setOrbState] = useState(targetOrb);
+      const temperature = snapshot.condition.tempC;
+      const tip = orbState === 'standby' ? t('tipStandby') : [
+        temperature === undefined ? '' : `${Math.round(temperature)}°`,
+        !connected ? t('reconnecting') : snapshot.stale || orbState === 'offline' ? t('staleData') : t(STATE_LABELS[orbState] || 'standby'),
+        muted ? t('mutedShort') : '',
+      ].filter(Boolean).join(' ');
 
       useEffect(() => { popoverRef.current = popoverOpen; }, [popoverOpen]);
       useEffect(() => { if (!popoverOpen) setNotificationToReveal(null); }, [popoverOpen]);
@@ -405,26 +470,34 @@ window.__ModuleLoader__.load({
         try { return await pendingSession.current; } finally { pendingSession.current = null; }
       }, [ctx]);
 
+      const refreshRows = useCallback((reference) => {
+        try {
+          setRows(projectSessionRows(reference.binding.eventSource.getSnapshot().entries, t));
+        } catch (error) {
+          setSessionError(error instanceof Error ? error.message : String(error));
+        }
+      }, [t]);
+
       const attachSession = useCallback((reference) => {
         unsubscribeSession.current?.();
         setSessionId(reference.sessionId);
-        const update = () => setRows(projectSessionRows(reference.binding.eventSource.getSnapshot().entries, t));
+        const update = () => refreshRows(reference);
         const updateRunning = () => {
           const state = reference.binding.session.getSnapshot();
           setSessionRunning(state.running || state.awaitingFirstTurn || state.pendingSubmissions.length > 0);
+          const failure = state.lastAgentError || state.promptError?.error?.message || '';
+          if (failure) setSessionError(failure);
         };
         update();
         updateRunning();
         const unsubscribeEvents = reference.binding.eventSource.subscribe(update);
         const unsubscribeState = reference.binding.session.subscribe(updateRunning);
         unsubscribeSession.current = () => { unsubscribeEvents(); unsubscribeState(); };
-      }, [t]);
+      }, [refreshRows]);
 
       useEffect(() => ctx.locale.subscribe(() => {
-        if (sessionRef.current) {
-          setRows(projectSessionRows(sessionRef.current.binding.eventSource.getSnapshot().entries, t));
-        }
-      }), [ctx, t]);
+        if (sessionRef.current) refreshRows(sessionRef.current);
+      }), [ctx, refreshRows]);
 
       const sendWeather = useCallback(async (text) => {
         const prompt = String(text || '').trim();
@@ -518,9 +591,10 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'wp-weather-root' },
         h('style', null, BASE_CSS),
         h('style', null, COMPONENT_CSS),
+        h('style', null, SESSION_CSS),
         h(WeatherOrb, {
           anchorRef, triggerRef, position, dragging, snapping, motion, alerting: Boolean(alertText), alertText, unread,
-          state: orbState, source: snapshot.sourcePrimary, popoverOpen,
+          state: orbState, source: snapshot.sourcePrimary, tip, popoverOpen,
           onPointerDown, onPointerMove, onPointerUp,
           onPointerCancel: () => { if (dragRef.current) { dragRef.current = null; snapToEdge(); } },
           onKeyDown: (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); togglePopover(); } }, t,

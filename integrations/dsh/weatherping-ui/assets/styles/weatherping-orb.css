@@ -1,40 +1,48 @@
 /* ============================================================================
- * WeatherPing DSH Plugin UI Kit — Design Tokens & Component Styles
- * Designed for calm office ambient awareness + zero-token quick control
+ * WeatherPing DSH Plugin UI Kit — Design Tokens & Orb Styles
+ * Calm office ambient awareness + zero-token quick control.
+ * Palette follows the v2 prototype; client.css maps host --dsw-alias-* tokens
+ * on top for copy, hairlines and the panel surface.
  * ============================================================================ */
 
 :root {
   --wp-orb-size: 44px;
   --wp-speed: 1;
-  --wp-surface: rgba(255, 255, 255, 0.84);
-  --wp-surface-strong: rgba(255, 255, 255, 0.96);
-  --wp-border: rgba(15, 23, 42, 0.10);
+  --wp-surface: rgba(255, 255, 255, 0.86);
+  --wp-surface-strong: rgba(255, 255, 255, 0.94);
+  --wp-surface-subtle: rgba(15, 23, 42, 0.045);
+  --wp-surface-hover: rgba(15, 23, 42, 0.075);
+  --wp-border: rgba(15, 23, 42, 0.08);
   --wp-text: #0F172A;
-  --wp-text-muted: #475569;
+  --wp-text-muted: #64748B;
+  --wp-text-tertiary: #94A3B8;
   --wp-accent: #0284C7;
-  --wp-accent-soft: rgba(2, 132, 199, 0.12);
-  --wp-hw-ok: #10B981;
-  --wp-alert: #F97316;
-  --wp-alert-glow: rgba(249, 115, 22, 0.34);
-  --wp-shadow-orb: 0 8px 22px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.10);
-  --wp-shadow-panel: 0 20px 48px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(15, 23, 42, 0.08);
-  --wp-radius-panel: 16px;
+  --wp-accent-soft: rgba(2, 132, 199, 0.10);
+  --wp-hw-ok: #059669;
+  --wp-alert: #EA580C;
+  --wp-alert-glow: rgba(234, 88, 12, 0.24);
+  --wp-shadow-orb: 0 8px 24px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --wp-shadow-panel: 0 24px 56px rgba(15, 23, 42, 0.12), 0 4px 16px rgba(15, 23, 42, 0.05);
+  --wp-radius-panel: 18px;
   --wp-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-theme="dark"], body[data-ds-dark-theme] {
-  --wp-surface: rgba(22, 27, 38, 0.82);
-  --wp-surface-strong: rgba(26, 32, 44, 0.95);
-  --wp-border: rgba(255, 255, 255, 0.10);
+  --wp-surface: rgba(24, 30, 44, 0.84);
+  --wp-surface-strong: rgba(22, 27, 39, 0.94);
+  --wp-surface-subtle: rgba(255, 255, 255, 0.045);
+  --wp-surface-hover: rgba(255, 255, 255, 0.08);
+  --wp-border: rgba(255, 255, 255, 0.075);
   --wp-text: #F1F5F9;
   --wp-text-muted: #94A3B8;
+  --wp-text-tertiary: #64748B;
   --wp-accent: #38BDF8;
-  --wp-accent-soft: rgba(56, 189, 248, 0.14);
+  --wp-accent-soft: rgba(56, 189, 248, 0.12);
   --wp-hw-ok: #34D399;
   --wp-alert: #FB923C;
-  --wp-alert-glow: rgba(251, 146, 60, 0.38);
-  --wp-shadow-orb: 0 10px 26px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.35);
-  --wp-shadow-panel: 0 24px 60px rgba(0, 0, 0, 0.55), 0 4px 16px rgba(0, 0, 0, 0.35);
+  --wp-alert-glow: rgba(251, 146, 60, 0.30);
+  --wp-shadow-orb: 0 12px 28px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.28);
+  --wp-shadow-panel: 0 28px 64px rgba(0, 0, 0, 0.56), 0 4px 18px rgba(0, 0, 0, 0.32);
 }
 
 /* Floating / Dockable Orb Wrapper */
@@ -48,8 +56,8 @@
   border-radius: 999px;
   border: 1px solid var(--wp-border);
   background: var(--wp-surface);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
   box-shadow: var(--wp-shadow-orb);
   color: var(--wp-text);
   cursor: pointer;
@@ -62,16 +70,12 @@
 
 .wp-orb-trigger:hover {
   --wp-speed: 0.85;
-  transform: translateY(-1.5px) scale(1.02);
-  border-color: rgba(56, 189, 248, 0.42);
+  transform: scale(1.04);
+  border-color: rgba(56, 189, 248, 0.36);
 }
 
 .wp-orb-trigger:active {
   transform: scale(0.97);
-}
-
-.wp-orb-trigger.is-pill {
-  padding: 2px 12px 2px 2px;
 }
 
 .wp-orb-visual {
@@ -128,54 +132,21 @@
 }
 
 @keyframes wp-alert-ripple {
-  0%   { transform: scale(0.96); opacity: 0.78; }
-  75%  { transform: scale(1.16); opacity: 0; }
-  100% { transform: scale(1.16); opacity: 0; }
+  0%   { transform: scale(0.97); opacity: 0.72; }
+  80%  { transform: scale(1.10); opacity: 0; }
+  100% { transform: scale(1.10); opacity: 0; }
 }
 
-.wp-orb-pill-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.15;
-  text-align: left;
-  padding-right: 2px;
-}
-
-.wp-orb-pill-primary {
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-}
-
-.wp-orb-pill-sub {
-  font-size: 10.5px;
-  color: var(--wp-text-muted);
-  white-space: nowrap;
-}
-
-/* Layer 1: Glance Popover */
-.wp-popover {
-  width: 336px;
-  border-radius: var(--wp-radius-panel);
-  border: 1px solid var(--wp-border);
-  background: var(--wp-surface-strong);
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
-  box-shadow: var(--wp-shadow-panel);
-  color: var(--wp-text);
-  overflow: hidden;
-  animation: wp-pop-in 200ms var(--wp-ease-spring);
-}
-
+/* Layer 1: Glance Popover entrance */
 @keyframes wp-pop-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .wp-orb-trigger.is-alerting::before,
-  .wp-popover {
+  .wp-popover,
+  .wp-weather-drawer {
     animation: none !important;
   }
 }
