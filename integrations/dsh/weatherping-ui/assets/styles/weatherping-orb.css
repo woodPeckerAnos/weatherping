@@ -1,0 +1,181 @@
+/* ============================================================================
+ * WeatherPing DSH Plugin UI Kit — Design Tokens & Component Styles
+ * Designed for calm office ambient awareness + zero-token quick control
+ * ============================================================================ */
+
+:root {
+  --wp-orb-size: 44px;
+  --wp-speed: 1;
+  --wp-surface: rgba(255, 255, 255, 0.84);
+  --wp-surface-strong: rgba(255, 255, 255, 0.96);
+  --wp-border: rgba(15, 23, 42, 0.10);
+  --wp-text: #0F172A;
+  --wp-text-muted: #475569;
+  --wp-accent: #0284C7;
+  --wp-accent-soft: rgba(2, 132, 199, 0.12);
+  --wp-hw-ok: #10B981;
+  --wp-alert: #F97316;
+  --wp-alert-glow: rgba(249, 115, 22, 0.34);
+  --wp-shadow-orb: 0 8px 22px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.10);
+  --wp-shadow-panel: 0 20px 48px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(15, 23, 42, 0.08);
+  --wp-radius-panel: 16px;
+  --wp-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="dark"], body[data-ds-dark-theme] {
+  --wp-surface: rgba(22, 27, 38, 0.82);
+  --wp-surface-strong: rgba(26, 32, 44, 0.95);
+  --wp-border: rgba(255, 255, 255, 0.10);
+  --wp-text: #F1F5F9;
+  --wp-text-muted: #94A3B8;
+  --wp-accent: #38BDF8;
+  --wp-accent-soft: rgba(56, 189, 248, 0.14);
+  --wp-hw-ok: #34D399;
+  --wp-alert: #FB923C;
+  --wp-alert-glow: rgba(251, 146, 60, 0.38);
+  --wp-shadow-orb: 0 10px 26px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --wp-shadow-panel: 0 24px 60px rgba(0, 0, 0, 0.55), 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+/* Floating / Dockable Orb Wrapper */
+.wp-orb-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--wp-orb-size);
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--wp-border);
+  background: var(--wp-surface);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: var(--wp-shadow-orb);
+  color: var(--wp-text);
+  cursor: pointer;
+  user-select: none;
+  transition: transform 220ms var(--wp-ease-spring),
+              box-shadow 220ms var(--wp-ease-spring),
+              padding 280ms var(--wp-ease-spring),
+              border-color 200ms ease;
+}
+
+.wp-orb-trigger:hover {
+  --wp-speed: 0.85;
+  transform: translateY(-1.5px) scale(1.02);
+  border-color: rgba(56, 189, 248, 0.42);
+}
+
+.wp-orb-trigger:active {
+  transform: scale(0.97);
+}
+
+.wp-orb-trigger.is-pill {
+  padding: 2px 12px 2px 2px;
+}
+
+.wp-orb-visual {
+  position: relative;
+  width: calc(var(--wp-orb-size) - 6px);
+  height: calc(var(--wp-orb-size) - 6px);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.wp-orb-visual svg,
+.wp-orb-visual img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Office Calm Mode: slow down ambient motion by 1.85x when not hovered */
+.wp-orb-trigger[data-motion="calm"]:not(:hover) {
+  --wp-speed: 1.85;
+}
+
+.wp-orb-trigger[data-motion="paused"] .wp-orb-visual * {
+  animation-play-state: paused !important;
+}
+
+/* Source Provenance Micro-Badge */
+.wp-orb-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+/* Alert Pulse Ring (Only active during rule trigger window) */
+.wp-orb-trigger.is-alerting {
+  --wp-speed: 0.9;
+  border-color: var(--wp-alert);
+  box-shadow: 0 0 0 3px var(--wp-alert-glow), var(--wp-shadow-orb);
+}
+
+.wp-orb-trigger.is-alerting::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  border: 1.5px solid var(--wp-alert);
+  animation: wp-alert-ripple 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  pointer-events: none;
+}
+
+@keyframes wp-alert-ripple {
+  0%   { transform: scale(0.96); opacity: 0.78; }
+  75%  { transform: scale(1.16); opacity: 0; }
+  100% { transform: scale(1.16); opacity: 0; }
+}
+
+.wp-orb-pill-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  text-align: left;
+  padding-right: 2px;
+}
+
+.wp-orb-pill-primary {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.wp-orb-pill-sub {
+  font-size: 10.5px;
+  color: var(--wp-text-muted);
+  white-space: nowrap;
+}
+
+/* Layer 1: Glance Popover */
+.wp-popover {
+  width: 336px;
+  border-radius: var(--wp-radius-panel);
+  border: 1px solid var(--wp-border);
+  background: var(--wp-surface-strong);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: var(--wp-shadow-panel);
+  color: var(--wp-text);
+  overflow: hidden;
+  animation: wp-pop-in 200ms var(--wp-ease-spring);
+}
+
+@keyframes wp-pop-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wp-orb-trigger.is-alerting::before,
+  .wp-popover {
+    animation: none !important;
+  }
+}

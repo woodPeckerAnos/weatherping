@@ -8,7 +8,7 @@
 
 ```bash
 pnpm build
-pnpm weatherping serve --port 60968
+pnpm weatherping serve
 ```
 
 如果旧进程仍在运行，先按 `Ctrl+C` 停掉它，再执行启动命令；不要在同一端口重复启动。地点、规则和状态会从原来的 `snapshot.json` 恢复。
@@ -16,7 +16,7 @@ pnpm weatherping serve --port 60968
 然后在 DSH 中打开 **Plugins → Add plugin**，选择本目录。默认连接：
 
 ```text
-http://127.0.0.1:60968/v1/notifications/stream
+http://127.0.0.1:8787/v1/notifications/stream
 ```
 
 确保 `weatherping-mcp` 也已安装并连接后，调用 `weatherping_test_notify`。macOS 使用系统自带 `osascript`，Windows 使用系统自带 PowerShell/WinRT Toast；首次使用时请在系统通知设置中允许对应来源。通知不会主动聚焦或切换窗口。
@@ -27,7 +27,8 @@ MCP 返回 `{ ok: true }` 只表示 daemon 已接受测试消息，不代表桌�
 
 | 配置/环境变量 | 作用 |
 | --- | --- |
-| `WEATHERPING_EVENTS_URL` | 覆盖通知事件流 URL |
+| `WEATHERPING_MCP_URL` | 与 MCP/UI 共用 daemon URL 真源，默认 `http://127.0.0.1:8787/mcp` |
+| `WEATHERPING_EVENTS_URL` | 可选；显式覆盖通知事件流 URL |
 | `WEATHERPING_MCP_TOKEN` | daemon 设置 Token 时，事件流沿用同一 Bearer Token |
 | `desktop` | 默认 `true`；在插件 config 中设为 `false` 可关闭系统桌面通知 |
 | `reconnectDelayMs` | 断线重连间隔，默认 2000 ms，限制在 250–60000 ms |
@@ -45,3 +46,5 @@ DSH 会话路径通过 `sessionController.prompt()` 投递，**会触发模型�
 - 桌面派发是 best-effort：系统专注模式、通知权限或 OS 组件失败可能影响最终展示。
 - ConsoleMemoryNotifier 始终保留；Webhook 仍是可选外部渠道，其持续失败不会阻断桌面事件或规则状态提交。
 - 停用本 bundle 只停止 DSH 通知桥，不会暂停天气规则或停止 daemon。停用或 DSH 未运行期间的提醒在恢复后不会补播；重新启用时的首个 `ready` 会重新建立基线。
+
+安装天气球 UI 后，浮层“静音 1h”通过 DSH 同源路由 `/api/weatherping/mute` 调用本 bundle 提供的 `weatherpingNotifier` Host 服务（`muteFor` / `unmute` / `snapshot`），不使用模型。静音期间的通知会正常去重且不在恢复后补播；再次点击可提前恢复。静音只抑制桌面渠道，不停止 daemon 或规则。

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" aria-label="Weather Rule Triggered">
+  <circle cx="8" cy="8" r="7" fill="#7C2D12" stroke="#FB923C" stroke-width="1.2"/>
+  <path d="M8 4.4v4.1" stroke="#FED7AA" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="8" cy="11.2" r="1" fill="#FED7AA"/>
+</svg>

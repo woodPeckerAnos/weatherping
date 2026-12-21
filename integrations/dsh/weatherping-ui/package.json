@@ -1,0 +1,37 @@
+{
+  "name": "@local/weatherping-ui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A calm draggable WeatherPing orb, zero-token glance controls, and an isolated weather Agent session for DeepSeek Harness.",
+  "engines": { "dsh": "^0.3.0-rc.4" },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./assets/*": "./assets/*"
+  },
+  "files": [
+    "index.js", "client.js", "cordis.patch.yml", "locale/*.json",
+    "README.md", "icon.svg", "assets", "lib", "client.template.js", "client.css", "scripts", "test"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.js"
+  },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  }
+}

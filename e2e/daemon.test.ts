@@ -161,6 +161,21 @@ test("real daemon, ingest wake, MCP, clear-hold notify and SIGTERM shutdown", { 
   const deniedStream = await fetch(`${baseUrl}/v1/notifications/stream`);
   assert.equal(deniedStream.status, 401);
   await deniedStream.text();
+  const deniedState = await fetch(`${baseUrl}/v1/state`);
+  assert.equal(deniedState.status, 401);
+  await deniedState.text();
+  const uiState: any = await (await fetch(`${baseUrl}/v1/state`, {
+    headers: { authorization: "Bearer mcp-secret" }
+  })).json();
+  assert.equal(uiState.configured, true);
+  assert.equal(uiState.activeRules[0].id, "dog-window");
+  assert.equal(uiState.condition.orbState, "rain-light");
+  // Browsers reach this daemon only through the DSH Host's same-origin routes.
+  const browserOrigin = await fetch(`${baseUrl}/v1/state`, {
+    headers: { authorization: "Bearer mcp-secret", origin: "http://127.0.0.1:60927" }
+  });
+  assert.equal(browserOrigin.headers.get("access-control-allow-origin"), null);
+  await browserOrigin.text();
   const streamAbort = new AbortController();
   const streamResponse = await fetch(`${baseUrl}/v1/notifications/stream`, {
     headers: { authorization: "Bearer mcp-secret" }, signal: streamAbort.signal
@@ -176,14 +191,19 @@ test("real daemon, ingest wake, MCP, clear-hold notify and SIGTERM shutdown", { 
     streamAbort.abort();
     await streaming.catch(() => undefined);
   });
-  await waitFor(() => streamText.includes("event: ready"));
+  await waitFor(() => streamText.includes("event: ready") && streamText.includes("event: weather_snapshot"));
 
   await ingest(0);
+  await waitFor(() => streamText.includes('"clearingHold":true'));
   await sleep(150);
   assert.equal(webhookBodies.length, notificationsBeforeWet);
   await sleep(3100);
   const dryTick = toolJson(await client.callTool({ name: "weatherping_tick", arguments: {} }));
-  assert.deepEqual(dryTick.notified, ["dog-window"]);
+  // The scheduler may have completed the 3-second hold before this explicit
+  // tick; in that case the tick must be a no-op rather than a duplicate.
+  assert.ok(dryTick.notified.length === 0 ||
+    (dryTick.notified.length === 1 && dryTick.notified[0] === "dog-window"));
+  await waitFor(() => webhookBodies.length === notificationsBeforeWet + 1);
   assert.equal(webhookBodies.length, notificationsBeforeWet + 1);
   assert.equal(webhookBodies.at(-1)?.ruleId, "dog-window");
   assert.equal(webhookBodies.at(-1)?.level, "met");

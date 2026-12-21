@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" aria-label="Local Hardware Sensor">
+  <circle cx="8" cy="8" r="7" fill="#064E3B" stroke="#34D399" stroke-width="1.2"/>
+  <path d="M5.2 9.8a4 4 0 0 1 0-3.6M10.8 6.2a4 4 0 0 1 0 3.6" fill="none" stroke="#6EE7B7" stroke-width="1.2" stroke-linecap="round"/>
+  <circle cx="8" cy="8" r="1.7" fill="#34D399"/>
+</svg>

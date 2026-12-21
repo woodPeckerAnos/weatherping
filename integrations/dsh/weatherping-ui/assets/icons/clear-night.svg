@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Clear Night" class="wp-orb-svg wp-orb-clear-night">
+  <title>Clear Night</title>
+  <defs>
+    <radialGradient id="wp-clear-night-bg" cx="34%" cy="26%" r="76%">
+      <stop offset="0%" stop-color="#2B3A7A" stop-opacity="1"/>
+      <stop offset="55%" stop-color="#141D42" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#090E24" stop-opacity="1"/>
+    </radialGradient>
+    <linearGradient id="wp-clear-night-glass" x1="18%" y1="8%" x2="82%" y2="92%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.46"/>
+      <stop offset="30%" stop-color="#FFFFFF" stop-opacity="0.11"/>
+      <stop offset="65%" stop-color="#FFFFFF" stop-opacity="0.00"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+    </linearGradient>
+    <linearGradient id="wp-clear-night-rim" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.62"/>
+      <stop offset="45%" stop-color="#93C5FD" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.30"/>
+    </linearGradient>
+    <clipPath id="wp-clear-night-clip">
+      <circle cx="32" cy="32" r="27"/>
+    </clipPath>
+    <linearGradient id="wp-clear-night-moon" x1="20%" y1="15%" x2="85%" y2="85%">
+      <stop offset="0%" stop-color="#FEFCE8"/>
+      <stop offset="60%" stop-color="#E2E8F0"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+    <radialGradient id="wp-clear-night-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#BFDBFE" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#BFDBFE" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <style>
+    .wp-orb-clear-night * { transform-box: fill-box; }
+    @keyframes wp-cn-float { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-1.5px); } }
+    @keyframes wp-cn-twinkle { 0%,100% { opacity: .28; transform: scale(.82); } 50% { opacity: 1; transform: scale(1.12); } }
+    .wp-cn-moon { animation: wp-cn-float calc(6.5s * var(--wp-speed, 1)) ease-in-out infinite; }
+    .wp-cn-s1 { transform-origin: center; animation: wp-cn-twinkle calc(3.6s * var(--wp-speed, 1)) ease-in-out infinite; }
+    .wp-cn-s2 { transform-origin: center; animation: wp-cn-twinkle calc(4.8s * var(--wp-speed, 1)) ease-in-out 1.4s infinite; }
+    .wp-cn-s3 { transform-origin: center; animation: wp-cn-twinkle calc(4.1s * var(--wp-speed, 1)) ease-in-out 2.5s infinite; }
+    @media (prefers-reduced-motion: reduce) {
+      .wp-orb-clear-night * { animation: none !important; }
+    }
+  </style>
+
+  <circle cx="32" cy="32" r="27" fill="url(#wp-clear-night-bg)"/>
+
+  <g clip-path="url(#wp-clear-night-clip)">
+    <circle cx="33" cy="31" r="19" fill="url(#wp-clear-night-glow)"/>
+    <g class="wp-cn-moon">
+      <path d="M36.5 20.5a11.4 11.4 0 1 0 9.6 15.8A9.2 9.2 0 1 1 36.5 20.5Z" fill="url(#wp-clear-night-moon)"/>
+    </g>
+    <path class="wp-cn-s1" d="M21 20l.8 2.2L24 23l-2.2.8-.8 2.2-.8-2.2L18 23l2.2-.8Z" fill="#FEF08A"/>
+    <circle class="wp-cn-s2" cx="44" cy="21" r="1.2" fill="#E0F2FE"/>
+    <circle class="wp-cn-s3" cx="22" cy="43" r="1.1" fill="#BAE6FD"/>
+    <circle class="wp-cn-s2" cx="47" cy="39" r="0.9" fill="#FFFFFF" opacity="0.8"/>
+    <ellipse cx="26" cy="14.5" rx="14" ry="7" fill="url(#wp-clear-night-glass)" transform="rotate(-14 26 14.5)"/>
+    <circle cx="32" cy="32" r="27" fill="url(#wp-clear-night-glass)" opacity="0.22"/>
+  </g>
+
+  <circle cx="32" cy="32" r="26.6" fill="none" stroke="url(#wp-clear-night-rim)" stroke-width="1"/>
+
+</svg>

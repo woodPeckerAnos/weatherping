@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Connection Stale or Offline" class="wp-orb-svg wp-orb-offline-stale">
+  <title>Connection Stale or Offline</title>
+  <defs>
+    <radialGradient id="wp-offline-stale-bg" cx="34%" cy="26%" r="76%">
+      <stop offset="0%" stop-color="#4B443E" stop-opacity="1"/>
+      <stop offset="60%" stop-color="#2C2826" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#181615" stop-opacity="1"/>
+    </radialGradient>
+    <linearGradient id="wp-offline-stale-glass" x1="18%" y1="8%" x2="82%" y2="92%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.46"/>
+      <stop offset="30%" stop-color="#FFFFFF" stop-opacity="0.11"/>
+      <stop offset="65%" stop-color="#FFFFFF" stop-opacity="0.00"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+    </linearGradient>
+    <linearGradient id="wp-offline-stale-rim" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.62"/>
+      <stop offset="45%" stop-color="#F59E0B" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.30"/>
+    </linearGradient>
+    <clipPath id="wp-offline-stale-clip">
+      <circle cx="32" cy="32" r="27"/>
+    </clipPath>
+
+  </defs>
+  <style>
+    .wp-orb-offline-stale * { transform-box: fill-box; }
+    @keyframes wp-of-blink { 0%,100% { opacity: .4; } 50% { opacity: 1; } }
+    .wp-of-arc { animation: wp-of-blink calc(2.4s * var(--wp-speed, 1)) ease-in-out infinite; }
+    @media (prefers-reduced-motion: reduce) {
+      .wp-orb-offline-stale * { animation: none !important; }
+    }
+  </style>
+
+  <circle cx="32" cy="32" r="27" fill="url(#wp-offline-stale-bg)"/>
+
+  <g clip-path="url(#wp-offline-stale-clip)">
+    <path d="M21 38h21.5a5 5 0 0 0 .5-9.97 7.4 7.4 0 0 0-14.1-1.7 5.3 5.3 0 0 0-7.9 11.67Z" fill="#94A3B8" opacity="0.45"/>
+    <line x1="21" y1="43" x2="43" y2="21" stroke="#F59E0B" stroke-width="2.1" stroke-linecap="round"/>
+    <circle class="wp-of-arc" cx="44" cy="43" r="3" fill="#F59E0B"/>
+    <ellipse cx="26" cy="14.5" rx="14" ry="7" fill="url(#wp-offline-stale-glass)" transform="rotate(-14 26 14.5)"/>
+    <circle cx="32" cy="32" r="27" fill="url(#wp-offline-stale-glass)" opacity="0.22"/>
+  </g>
+
+  <circle cx="32" cy="32" r="26.6" fill="none" stroke="url(#wp-offline-stale-rim)" stroke-width="1"/>
+
+</svg>

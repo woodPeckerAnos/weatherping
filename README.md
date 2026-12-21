@@ -16,7 +16,9 @@ node packages/server/dist/cli.js serve
 
 ## 桌面与 DSH 主动通知
 
-daemon 提供 `GET /v1/notifications/stream` SSE 通知流；启用 MCP Token 时沿用同一 Bearer Token。连接先收到 `ready` 和最多 50 条最近记录，随后每条完成本地派发并记录的通知以 `notification` 事件推送。它只是本机通知中继，不会额外请求天气 API。
+daemon 提供 `GET /v1/notifications/stream` SSE 通知流；启用 MCP Token 时沿用同一 Bearer Token。连接先收到 `ready`、最多 50 条最近记录及当前 `weather_snapshot`，随后每条完成本地派发并记录的通知以 `notification` 事件推送，tick、规则/地点变化或硬件上报导致的 UI 状态变化以 `weather_snapshot` 推送。它只是本机通知中继，不会额外请求天气 API。
+
+零 Token 前端还可读取 `GET /v1/state` 获取最小 UI 快照：配置状态、地点名称、数据时间/过期态、来源、球体状态、温度，以及规则 id/名称/开关/阶段；不包含坐标、规则表达式、日志或 Token。`stale` 表示 daemon 自身已没有任何处于 `staleAfterMinutes` 有效期内的观测（规则引擎降级的时刻）；缓存期内、空闲轮询间隔内的数据不算过期。daemon 不开放浏览器 CORS：页面只能通过 DSH Host 的同源 `/api/weatherping/*` 路由访问它，鉴权策略不变。
 
 安装 [integrations/dsh/weatherping-notifier](integrations/dsh/weatherping-notifier/README.md) 后，DSH Host 会消费该事件流，在 macOS/Windows 上显示系统桌面通知，无需 Webhook。首次连接只建立去重基线；断线重连可补收 daemon 仍在内存中保留的最近记录。DSH 会话主动消息通过 `WEATHERPING_DSH_SESSION_ID` 显式启用，因为该路径会唤醒 Agent 并消耗模型额度。Webhook 继续作为可选的外部集成渠道。
 
@@ -38,7 +40,9 @@ daemon 提供 `GET /v1/notifications/stream` SSE 通知流；启用 MCP Token �
 node packages/server/dist/cli.js stdio-proxy --url http://127.0.0.1:8787/mcp
 ```
 
-DeepSeek Harness 可直接安装项目内的纯配置 bundle：[integrations/dsh/weatherping-mcp](integrations/dsh/weatherping-mcp/README.md)。它通过 Streamable HTTP 连接已经运行的 daemon，不会启动第二个服务进程。bundle 默认连接 `127.0.0.1:60968`；若使用上述 `8787` 零配置实例，请在 DSH Host 环境中将 `WEATHERPING_MCP_URL` 设为 `http://127.0.0.1:8787/mcp`，或修改 bundle 的默认 URL。
+DeepSeek Harness 可直接安装项目内的纯配置 bundle：[integrations/dsh/weatherping-mcp](integrations/dsh/weatherping-mcp/README.md)。它通过 Streamable HTTP 连接已经运行的 daemon，不会启动第二个服务进程。MCP、天气球 UI 与 notifier 统一由 `WEATHERPING_MCP_URL` 推导 daemon 地址，默认 `http://127.0.0.1:8787/mcp`。
+
+动态天气球位于 [integrations/dsh/weatherping-ui](integrations/dsh/weatherping-ui/README.md)：默认 44px 纯球态、6 秒预警胶囊、拖拽吸边、304px 极简控制浮层，以及仅挂载 weatherping 工具的独立天气 Session。DSH 页面的 CSP 为 `connect-src 'self'`，桌面端页面源为 `dsh-app://app`，因此 UI 的 Host 半在 `/api/weatherping/*` 注册仅 owner 可达的精确路由，由 Host 代为访问 daemon；Bearer Token 只留在 Host，不进入浏览器。UI 常态只消费这条同源 SSE，不轮询 MCP；只有用户显式切换规则/启用预设才经 Host 调用一次 MCP 工具，只有发送天气会话消息才消耗模型 Token。
 
 ## 进阶：环境变量
 
@@ -47,6 +51,7 @@ DeepSeek Harness 可直接安装项目内的纯配置 bundle：[integrations/dsh
 | `WEATHERPING_DATA_DIR` | 覆盖数据目录；也可使用 `--data-dir` |
 | `WEATHERPING_HOST` / `WEATHERPING_PORT` | 覆盖监听地址/端口；也可使用 `--host` / `--port` |
 | `WEATHERPING_MCP_TOKEN` | 可选 MCP Bearer Token |
+| `WEATHERPING_MCP_URL` | DSH MCP、天气球 UI 与 notifier 的统一 daemon URL 真源 |
 | `WEATHERPING_CAIYUN_TOKEN` | 自动启用彩云源（实况+预报、预警、每日 400 次保守配额） |
 | `WEATHERPING_HOME_RAIN_TOKEN` | 自动启用 `home-rain` 本地雨量计；未设置时不装配，避免无硬件离线告警 |
 | `WEATHERPING_WEBHOOK_URL` / `WEATHERPING_WEBHOOK_TOKEN` | 自动装配默认 Webhook 及可选 Token |
@@ -90,6 +95,7 @@ pnpm build
 pnpm depcheck
 pnpm test
 pnpm test:dsh
+pnpm test:ui
 pnpm test:e2e
 # 或一次运行完整检查
 pnpm check

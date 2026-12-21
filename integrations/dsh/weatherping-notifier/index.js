@@ -32,6 +32,11 @@ export function apply(ctx, config = {}) {
         },
       } : {}),
     });
+    ctx.provide('weatherpingNotifier', {
+      muteFor: (minutes) => bridge.muteFor(minutes),
+      unmute: () => bridge.unmute(),
+      snapshot: () => ({ mutedUntil: bridge.mutedUntil }),
+    });
     bridge.start();
     return () => bridge.stop();
   }, 'weatherping: notification event stream');

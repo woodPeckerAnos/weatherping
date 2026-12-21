@@ -4,8 +4,7 @@
       config:
         serverName: weatherping
         transport: streamable-http
-        # The checked-in default is a fixed local development endpoint, not a
-        # new process. Override it in the DSH Host environment when necessary.
-        url: !!js 'process.env.WEATHERPING_MCP_URL ?? "http://127.0.0.1:60968/mcp"'
+        # Shared with the notifier and UI; this connects to an existing daemon.
+        url: !!js 'process.env.WEATHERPING_MCP_URL ?? "http://127.0.0.1:8787/mcp"'
         failOnStartupError: true
         startupTimeoutMs: 10000

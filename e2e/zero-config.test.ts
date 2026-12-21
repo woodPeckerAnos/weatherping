@@ -93,6 +93,11 @@ test("zero-config real MCP flow survives a full daemon restart", { timeout: 30_0
   });
 
   await start();
+  const initialUi = await (await fetch(`http://127.0.0.1:${port}/v1/state`)).json();
+  assert.deepEqual(initialUi, {
+    configured: false, stale: false, sourcePrimary: "none", sourceLabel: "暂无数据",
+    condition: { orbState: "standby", label: "待配置" }, activeRules: []
+  });
   client = await connect(port);
   assert.equal((await client.listTools()).tools.length, 10);
   const location = toolJson(await client.callTool({
@@ -122,6 +127,7 @@ test("zero-config real MCP flow survives a full daemon restart", { timeout: 30_0
   assert.equal(patched.rule.clauses[0].value, 26);
   assert.equal(patched.rule.broadcast.activeHours.end, "00:00");
   assert.equal(patched.rule.broadcast.confirmTicks, 2);
+  assert.equal(patched.trial.assessment, true);
   assert.equal(toolJson(await client.callTool({ name: "weatherping_rule_toggle", arguments: { id, enabled: false } })).rule.enabled, false);
   assert.equal(toolJson(await client.callTool({ name: "weatherping_rule_toggle", arguments: { id, enabled: true } })).rule.enabled, true);
   const evaluation = toolJson(await client.callTool({ name: "weatherping_evaluate", arguments: { ruleId: id } }));

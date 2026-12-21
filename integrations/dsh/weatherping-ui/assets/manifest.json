@@ -1,0 +1,83 @@
+{
+  "version": "1.0.0",
+  "description": "WeatherPing DSH UI static asset mapping aligned with WeatherPing v1 daemon state",
+  "assetsBasePath": "./",
+  "motionBudget": {
+    "calmOfficeDefault": "--wp-speed: 1.85 on idle; pause via data-motion='paused' when document.hidden === true",
+    "alertWindowSeconds": 6,
+    "hoverUpgrade": "--wp-speed: 0.85 full fluid animation + glance metrics"
+  },
+  "orbStates": [
+    {
+      "state": "standby",
+      "asset": "icons/standby-idle.svg",
+      "condition": "location == null || activeRules.length == 0",
+      "accent": "#38BDF8"
+    },
+    {
+      "state": "offline",
+      "asset": "icons/offline-stale.svg",
+      "condition": "sseDisconnected || dataAgeSeconds > pollSeconds * 3",
+      "accent": "#F59E0B"
+    },
+    {
+      "state": "thunderstorm",
+      "asset": "icons/thunderstorm.svg",
+      "condition": "wmoCode in [95,96,99] || caiyunSkycon == 'STORM_RAIN'",
+      "accent": "#A78BFA"
+    },
+    {
+      "state": "rain-heavy",
+      "asset": "icons/rain-heavy.svg",
+      "condition": "precipIntensityMmH >= 4.0 || (homeRain.is_precipitating == 1 && heavy)",
+      "accent": "#38BDF8"
+    },
+    {
+      "state": "rain-light",
+      "asset": "icons/rain-light.svg",
+      "condition": "is_precipitating == 1 || precipIntensityMmH > 0",
+      "accent": "#7DD3FC"
+    },
+    {
+      "state": "snow",
+      "asset": "icons/snow.svg",
+      "condition": "wmoCode in [71,73,75,77,85,86]",
+      "accent": "#E0F2FE"
+    },
+    {
+      "state": "windy",
+      "asset": "icons/windy.svg",
+      "condition": "wind_speed >= 8.0 && !is_precipitating",
+      "accent": "#67E8F9"
+    },
+    {
+      "state": "fog-haze",
+      "asset": "icons/fog-haze.svg",
+      "condition": "wmoCode in [45,48] || visibilityKm < 2",
+      "accent": "#CBD5E1"
+    },
+    {
+      "state": "cloudy",
+      "asset": "icons/cloudy.svg",
+      "condition": "cloudCoverPct >= 40",
+      "accent": "#93C5FD"
+    },
+    {
+      "state": "clear-night",
+      "asset": "icons/clear-night.svg",
+      "condition": "!isDay && cloudCoverPct < 40",
+      "accent": "#93C5FD"
+    },
+    {
+      "state": "clear-day",
+      "asset": "icons/clear-day.svg",
+      "condition": "isDay && cloudCoverPct < 40",
+      "accent": "#FBBF24"
+    }
+  ],
+  "badges": {
+    "hardware": "badges/source-hardware.svg",
+    "cloud": "badges/source-cloud.svg",
+    "alert": "badges/alert-ring.svg"
+  }
+}

@@ -101,7 +101,8 @@ export function createWeatherPingMcpServer(
       const rule = patchRule(existing, patch);
       await service.upsertRule(rule);
       hooks.wake();
-      return json({ ok: true, rule, warnings: ruleWarnings(rule) });
+      const [trial] = service.location() && rule.enabled ? await service.evaluate(rule.id) : [undefined];
+      return json({ ok: true, rule, warnings: ruleWarnings(rule), trial: trial ?? null });
     } catch (error) {
       return failure(error);
     }

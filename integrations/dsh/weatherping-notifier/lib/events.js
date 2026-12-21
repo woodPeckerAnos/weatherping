@@ -11,13 +11,15 @@ export class SseParser {
 
   push(text) {
     this.buffer += text;
+    const trailingCr = this.buffer.endsWith('\r');
+    if (trailingCr) this.buffer = this.buffer.slice(0, -1);
     const lines = this.buffer.split(/\r\n|\n|\r/);
-    this.buffer = lines.pop() ?? '';
+    this.buffer = (lines.pop() ?? '') + (trailingCr ? '\r' : '');
     for (const line of lines) this.line(line);
   }
 
   end() {
-    if (this.buffer) this.line(this.buffer);
+    if (this.buffer) this.line(this.buffer.endsWith('\r') ? this.buffer.slice(0, -1) : this.buffer);
     this.buffer = '';
     this.flush();
   }

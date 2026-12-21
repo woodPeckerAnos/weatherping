@@ -11,6 +11,7 @@ import { WeatherPingScheduler } from "@weatherping/app";
 import type { WeatherPingService } from "@weatherping/app";
 import { wireWeatherPing } from "@weatherping/app/wiring";
 import type { WiredService } from "@weatherping/app/wiring";
+import type { WeatherUiSnapshot } from "@weatherping/app";
 import type { LoadedConfig } from "./config.js";
 import { createWeatherPingMcpServer } from "./mcp.js";
 
@@ -116,6 +117,7 @@ export class WeatherPingDaemon {
     for (const ingest of wired.ingestSources.values()) {
       const unsubscribe = ingest.onIngest((result) => {
         result.diagnostics.forEach((diagnostic) => log.write(diagnostic));
+        wired.service.recordSourcePayload(result.payload);
         if (result.wetTransition) scheduler.wake();
       });
       unsubscribeIngest.push(unsubscribe);
@@ -140,6 +142,12 @@ export class WeatherPingDaemon {
           sendJson(response, 503, { error: "shutting down" });
           return;
         }
+        if (url.pathname === "/v1/state") {
+          if (mcpToken && !bearerAllowed(request, mcpToken)) { sendJson(response, 401, { error: "unauthorized" }); return; }
+          if (request.method !== "GET") { sendJson(response, 405, { error: "method not allowed" }); return; }
+          sendJson(response, 200, wired.service.uiSnapshot());
+          return;
+        }
         if (url.pathname === "/v1/notifications/stream") {
           if (request.method !== "GET") {
             sendJson(response, 405, { error: "method not allowed" });
@@ -156,15 +164,20 @@ export class WeatherPingDaemon {
           });
           response.write("retry: 2000\n\n");
           notificationStreams.add(response);
-          const pending: unknown[] = [];
+          const pending: { event: string; data: unknown }[] = [];
           let ready = false;
           const unsubscribe = wired.service.onNotification((notification) => {
             if (ready) sendEvent(response, "notification", notification);
-            else pending.push(notification);
+            else pending.push({ event: "notification", data: notification });
+          });
+          const unsubscribeUi = wired.service.onUiChange((snapshot: WeatherUiSnapshot) => {
+            if (ready) sendEvent(response, "weather_snapshot", snapshot);
+            else pending.push({ event: "weather_snapshot", data: snapshot });
           });
           sendEvent(response, "ready", { recentNotifications: wired.service.notificationHistory() });
+          sendEvent(response, "weather_snapshot", wired.service.uiSnapshot());
           ready = true;
-          pending.forEach((notification) => sendEvent(response, "notification", notification));
+          pending.forEach(({ event, data }) => sendEvent(response, event, data));
           const heartbeat = setInterval(() => {
             if (!response.writableEnded && !response.destroyed) response.write(": keep-alive\n\n");
           }, 20_000);
@@ -172,6 +185,7 @@ export class WeatherPingDaemon {
           const cleanup = (): void => {
             clearInterval(heartbeat);
             unsubscribe();
+            unsubscribeUi();
             notificationStreams.delete(response);
           };
           response.once("close", cleanup);

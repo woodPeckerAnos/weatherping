@@ -7,6 +7,8 @@ import type {
   SourcePayload, SourceRequest, TimelineSource, VariableId, WeatherSource
 } from "@weatherping/core";
 import type { RuntimeLocation, RuntimeSnapshot, RuntimeStore } from "./runtime-store.js";
+import { createWeatherUiSnapshot } from "./ui-state.js";
+import type { WeatherUiSnapshot } from "./ui-state.js";
 
 export interface SchedulerConfig {
   readonly pollSeconds: number;
@@ -120,6 +122,8 @@ export class WeatherPingService {
   private readonly health = new Map<string, MutableHealth>();
   private readonly notifications: NotificationRecord[] = [];
   private readonly notificationListeners = new Set<(notification: NotificationRecord) => void>();
+  private readonly uiListeners = new Set<(snapshot: WeatherUiSnapshot) => void>();
+  private lastUiJson: string | undefined;
   private tail: Promise<void> = Promise.resolve();
   private ticking = false;
   private disposed = false;
@@ -152,6 +156,46 @@ export class WeatherPingService {
   runtimeSnapshot(): RuntimeSnapshot { return this.options.runtimeStore.snapshot(); }
   isDisposed(): boolean { return this.disposed; }
 
+  uiSnapshot(): WeatherUiSnapshot {
+    return createWeatherUiSnapshot({
+      location: this.location(),
+      rules: this.listRules(),
+      ruleStates: this.options.runtimeStore.ruleStates,
+      sources: this.options.sources.map((source) => {
+        const payload = source.peek?.();
+        return { config: source.config, ...(payload ? { payload } : {}) };
+      }),
+      now: this.options.clock.now()
+    });
+  }
+
+  onUiChange(listener: (snapshot: WeatherUiSnapshot) => void): () => void {
+    this.uiListeners.add(listener);
+    return () => { this.uiListeners.delete(listener); };
+  }
+
+  private emitUiChange(): void {
+    const snapshot = this.uiSnapshot();
+    const serialized = JSON.stringify(snapshot);
+    if (serialized === this.lastUiJson) return;
+    this.lastUiJson = serialized;
+    for (const listener of this.uiListeners) {
+      try { listener(snapshot); }
+      catch (error) { this.options.logger?.(`UI snapshot listener: ${errorText(error)}`); }
+    }
+  }
+
+  /** Device ingest bypasses fetch(); keep its health and ambient UI in sync. */
+  recordSourcePayload(payload: SourcePayload): void {
+    const health = this.health.get(payload.sourceId);
+    if (health) {
+      health.online = true;
+      health.lastSuccessAt = payload.at;
+      health.lastError = null;
+    }
+    this.emitUiChange();
+  }
+
   /** Process-local push feed for desktop/DSH relays; listeners cannot break delivery. */
   onNotification(listener: (notification: NotificationRecord) => void): () => void {
     this.notificationListeners.add(listener);
@@ -160,19 +204,25 @@ export class WeatherPingService {
 
   async setLocation(location: RuntimeLocation): Promise<void> {
     await this.options.runtimeStore.setLocation(location);
+    this.emitUiChange();
   }
 
   async upsertRule(rule: Rule): Promise<void> {
     validateRule(rule);
     await this.options.runtimeStore.upsertRule(rule);
+    this.emitUiChange();
   }
 
   async deleteRule(ruleId: string): Promise<boolean> {
-    return this.options.runtimeStore.deleteRule(ruleId);
+    const deleted = await this.options.runtimeStore.deleteRule(ruleId);
+    if (deleted) this.emitUiChange();
+    return deleted;
   }
 
   async toggleRule(ruleId: string, enabled: boolean): Promise<Rule> {
-    return this.options.runtimeStore.setRuleEnabled(ruleId, enabled);
+    const rule = await this.options.runtimeStore.setRuleEnabled(ruleId, enabled);
+    this.emitUiChange();
+    return rule;
   }
 
   status(): ServiceStatus {
@@ -323,6 +373,7 @@ export class WeatherPingService {
       this.lastTickAt = ended;
       this.lastTickDurationMs = Math.max(0, ended.getTime() - startedAt.getTime());
       this.ticking = false;
+      this.emitUiChange();
     }
     return { startedAt, durationMs: this.lastTickDurationMs ?? 0, notified, failedRules };
   }
@@ -403,6 +454,25 @@ export class WeatherPingService {
     const enabled = this.listRules().filter((rule) => rule.enabled);
     const location = this.options.runtimeStore.location;
     if (!location || enabled.length === 0) return this.options.config.scheduler.idlePollSeconds * 1000;
+    const ui = this.uiSnapshot();
+    // Wake exactly when the freshest cached source expires, so the UI leaves
+    // its stale state as soon as the daemon refreshes instead of at the next
+    // idle poll.
+    const expiries = this.options.sources.flatMap((source) => {
+      const payload = source.peek?.();
+      return payload ? [payload.at.getTime() + source.config.staleAfterMinutes * 60_000] : [];
+    }).filter((expiry) => expiry > now.getTime());
+    const staleBoundary = expiries.length > 0
+      ? Math.max(1000, Math.min(...expiries) - now.getTime() + 25)
+      : Number.POSITIVE_INFINITY;
+    const holdEnds = ui.condition.clearingHold ? this.options.sources.flatMap((source) => {
+      const drySince = source.config.id === "home-rain" ? source.peek?.()?.observationMeta?.drySince : undefined;
+      return drySince ? enabled.flatMap((rule) => (rule.clearHoldMinutes ?? 0) > 0
+        ? [drySince.getTime() + rule.clearHoldMinutes! * 60_000] : []) : [];
+    }).filter((end) => end > now.getTime()) : [];
+    const holdBoundary = holdEnds.length > 0
+      ? Math.max(1000, Math.min(...holdEnds) - now.getTime() + 25)
+      : Number.POSITIVE_INFINITY;
     const active = enabled.filter((rule) => isWithinActiveHours(now, rule.broadcast.activeHours, location.timeZone));
     if (enabled.length > 0 && active.length === 0) {
       const wakeTimes = enabled.map((rule) => nextActiveStart(
@@ -411,10 +481,10 @@ export class WeatherPingService {
         location.timeZone,
         (rule.broadcast.leadMinutes * 60 + rule.broadcast.confirmTicks * this.options.config.scheduler.pollSeconds) * 1000
       ).getTime());
-      return Math.max(1000, Math.min(...wakeTimes) - now.getTime());
+      return Math.min(staleBoundary, holdBoundary, Math.max(1000, Math.min(...wakeTimes) - now.getTime()));
     }
     const pending = enabled.some((rule) => this.options.runtimeStore.ruleStates[rule.id]?.phase === "pending");
-    return (pending ? this.options.config.scheduler.pollSeconds : this.options.config.scheduler.idlePollSeconds) * 1000;
+    return Math.min(staleBoundary, holdBoundary, (pending ? this.options.config.scheduler.pollSeconds : this.options.config.scheduler.idlePollSeconds) * 1000);
   }
 
   beginDispose(): void { this.disposed = true; }

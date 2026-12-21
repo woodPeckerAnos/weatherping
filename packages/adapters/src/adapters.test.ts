@@ -76,6 +76,14 @@ test("caiyun fixture normalizes units, minutely samples and joint alerts", async
   assert.equal(payload.alerts?.[0]?.level, 2);
 });
 
+test("caiyun STORM_RAIN maps to the thunderstorm WMO state", async () => {
+  const config: SourceConfig = { ...deviceConfig(), id: "caiyun", type: "caiyun", kind: "api", role: "both" };
+  const input: any = await fixture("caiyun-weather.json");
+  input.result.realtime.skycon = "STORM_RAIN";
+  const payload = parseCaiyunResponse(input, config, NOW);
+  assert.equal(payload.values?.weather_code, 95);
+});
+
 test("open-meteo fixture normalizes weather and air quality without zero-filling", async () => {
   const config: SourceConfig = { ...deviceConfig(), id: "meteo", type: "open-meteo", kind: "api", role: "both" };
   const payload = parseOpenMeteoResponses(await fixture("open-meteo-forecast.json"), await fixture("open-meteo-air-quality.json"), config, NOW);

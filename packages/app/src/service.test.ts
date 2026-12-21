@@ -188,6 +188,32 @@ test("night sleep wakes before cross-midnight activeHours with confirmation preh
   assert.equal(service.nextDelayMilliseconds(), (10 * 3600 - 5 * 60 - 30) * 1000);
 });
 
+test("a sleeping schedule still wakes when the cached source expires", async () => {
+  const payload: SourcePayload = {
+    contractVersion: 1, sourceId: "api", kind: "api", at: NOW, stepMinutes: 60, values: { temperature: 25 }
+  };
+  const source = new FakeSource(sourceConfig("api", 1), payload);
+  const rule = testRule("night", {
+    broadcast: { mode: "recurring", leadMinutes: 0, confirmTicks: 1, cooldownMinutes: 60, activeHours: { start: "22:00", end: "06:00" } }
+  });
+  const { service } = await fixture({ sources: [source], rules: [rule] });
+  assert.equal(service.nextDelayMilliseconds(), 900_025);
+});
+
+test("a sleeping schedule also wakes when the UI clear-hold expires", async () => {
+  const payload: SourcePayload = {
+    contractVersion: 1, sourceId: "home-rain", kind: "device", at: NOW, stepMinutes: 0,
+    values: { is_precipitating: 0 }, observationMeta: { drySince: NOW }
+  };
+  const source = new FakeSource(sourceConfig("home-rain", 1, { kind: "device", role: "observation" }), payload);
+  const rule = testRule("dry", {
+    clearHoldMinutes: 0.75,
+    broadcast: { mode: "recurring", leadMinutes: 0, confirmTicks: 1, cooldownMinutes: 60, activeHours: { start: "22:00", end: "06:00" } }
+  });
+  const { service } = await fixture({ sources: [source], rules: [rule] });
+  assert.equal(service.nextDelayMilliseconds(), 45_025);
+});
+
 test("an intentionally empty runtime ruleset stays empty", async () => {
   const source = new FakeSource(sourceConfig("api", 1));
   const { service } = await fixture({ sources: [source], rules: [] });

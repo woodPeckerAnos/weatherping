@@ -1,0 +1,60 @@
+# WeatherPing DSH 天气球
+
+把一个已经运行的 WeatherPing daemon 接入 DSH：常驻动态天气球提供余光状态，单击打开零 Token 控制浮层，只有进入天气会话并发送消息才会调用模型。
+
+## 准备与安装
+
+```bash
+pnpm install
+pnpm build
+node packages/server/dist/cli.js serve
+```
+
+daemon 默认位于 `http://127.0.0.1:8787`，MCP 为 `/mcp`，UI 状态为 `/v1/state`，通知与快照流为 `/v1/notifications/stream`。在 DSH 的 **Plugins → Add plugin** 中安装并启用三个同级 bundle：
+
+1. `integrations/dsh/weatherping-mcp`：提供 WeatherPing MCP 工具与资源。
+2. `integrations/dsh/weatherping-ui`：提供天气球、极简浮层、天气专属 Session 与 `weatherping` preset。
+3. `integrations/dsh/weatherping-notifier`（可选）：提供 macOS/Windows 系统桌面通知。
+
+UI 与 notifier 均复用 `WEATHERPING_MCP_URL`，缺省为 `http://127.0.0.1:8787/mcp`。需要修改端口时，在启动 DSH Host 前设置同一个变量；也可通过插件配置覆盖本机地址。daemon 使用 `WEATHERPING_MCP_TOKEN` 时，UI 的 Host 半复用同一 Bearer Token。
+
+## 页面如何访问 daemon
+
+DSH Web 页面的 CSP 是 `connect-src 'self'`，桌面端页面源是 `dsh-app://app`；页面直连 daemon 在两种载体下都会被拒绝。因此 UI 的 Host 半（`index.js`）在 DSH 的 `/api` 通道上注册仅 owner 可达的精确路由，由 Host 代为访问 daemon：
+
+| 路由 | 方法 | 作用 |
+| --- | --- | --- |
+| `/api/weatherping/stream` | GET | 转发 daemon SSE（`ready` / `weather_snapshot` / `notification`），保持流式与取消 |
+| `/api/weatherping/rule/toggle` | POST | 校验 `{ id, enabled }` 后调用一次 `weatherping_rule_toggle` |
+| `/api/weatherping/preset` | POST | 依次创建两条办公预设规则，返回已创建列表 |
+| `/api/weatherping/mute` | GET / POST | 读取或设置 notifier 的桌面静音状态 |
+
+Bearer Token 只存在于 Host 进程，不进入浏览器、localStorage、规则或消息。页面无法选择任意 MCP 工具或参数，只能调用上表这几个固定动作。
+
+## 三层交互
+
+- **天气球**：44px，默认右侧中上部，拖拽后吸附左右边缘并持久化位置。常态以 `--wp-speed: 1.85` 放慢动效，悬停为 `0.85`，页面隐藏时暂停。新通知展开最长 18 个 Unicode 字符的单行胶囊，6 秒后缩回并保留未读角标；重放首次 `ready` 历史不会展开胶囊。
+- **态势浮层**：304px 宽、22px 内边距、20px 区块间距。仅包含实况/静音、最多两条规则开关、会话入口；无图表、规则表达式、日志或多层卡片。未配置地点或无规则时显示两步冷启动。弹出方向随球体象限翻转，长内容在浮层内滚动。
+- **天气会话**：按需创建或复用一个独立 Session，使用 `weatherping` preset 的 weatherping-only 工具 allowlist。抽屉直接读取该 Session 的事件流；`weatherping_rule_upsert` / `weatherping_rule_patch` 结果显示为规则名、自然语言条件、试算结论与确认/微调操作。确认不会再次提交已经保存的规则，微调只预填草稿，需用户再次发送。
+
+规则开关与办公预设是经 Host 的一次显式 MCP 调用，不使用模型。后台状态变化只依赖同源 SSE 的 `weather_snapshot`，没有前端 MCP 轮询。非降水/断线类天空态切换防抖 30 秒，降水、雷暴、断线与恢复立即反映。`stale` 只在 daemon 没有任何处于 `staleAfterMinutes` 有效期内的观测时为真，调度器会在源过期边界主动唤醒并推送新快照。
+
+## 静音与边界
+
+“静音 1h”在浏览器记录到期时间，并通过 `/api/weatherping/mute` 调用 notifier 的 Host 服务（`weatherpingNotifier`）。静音期间不展开预警胶囊、不弹桌面通知；规则与 daemon 继续运行。显式配置的 `WEATHERPING_DSH_SESSION_ID` 会话渠道不属于桌面静音范围。再次点击可恢复；请求失败会回滚到原状态并在浮层显示原因。未安装 notifier 时静音只作用于球体。Host 重启会重置 notifier 的静音状态；已经交给操作系统的通知无法召回。
+
+天气球位置、静音到期时间、天气 Session id 与按 daemon+Session 隔离的试算确认记录使用浏览器 `localStorage`。会话消息保存在 DSH 自己的 Session 存储中。只有打开天气会话并发送提示词才消耗 Token；打开空白抽屉、查看快照、拖拽、切换规则或静音都不会发起模型请求。
+
+## 开发与验证
+
+```bash
+node integrations/dsh/weatherping-ui/scripts/build.mjs
+pnpm test:ui
+pnpm check
+```
+
+`client.js` 是生成文件；修改 `client.template.js`、`client.css`、`lib/ui-utils.js`、`assets/` 或 `locale/*.json` 后重新构建。DSH Client 使用页面自带的 React 与 locale 服务，样式优先使用 `--dsw-alias-*`，再回退到素材的 `--wp-*` token。视觉验收应在真实 DSH 页面同时检查 Light/Dark，不以原型 HTML 截图代替。
+
+## 与素材 manifest 的一处差异
+
+`assets/manifest.json` 把 `offline` 写作 `sseDisconnected || dataAgeSeconds > pollSeconds * 3`。daemon 会把源数据缓存 `staleAfterMinutes`（open-meteo 默认 20 分钟），空闲时按 `idlePollSeconds`（默认 5 分钟）轮询，因此 `3 × pollSeconds`（9 分钟）在正常运行中就会成立，会把约一半时间误报为离线。实现改为：SSE 断开，或 daemon 没有任何处于有效期内的观测（`stale: true`）时显示 `offline`；调度器在源过期边界唤醒并推送新快照。优先级顺序（standby → offline → 雷暴 → 大雨 → 小雨 → 雪 → 大风 → 雾霾 → 多云 → 晴夜 → 晴）保持不变。若要严格按 9 分钟判定，需要同时把 daemon 的源刷新策略改为每 9 分钟强制拉取，这会提高外部 API 调用量。

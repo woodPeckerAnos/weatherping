@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Light Rain" class="wp-orb-svg wp-orb-rain-light">
+  <title>Light Rain</title>
+  <defs>
+    <radialGradient id="wp-rain-light-bg" cx="34%" cy="26%" r="76%">
+      <stop offset="0%" stop-color="#4A6B8A" stop-opacity="1"/>
+      <stop offset="55%" stop-color="#2B435D" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#162436" stop-opacity="1"/>
+    </radialGradient>
+    <linearGradient id="wp-rain-light-glass" x1="18%" y1="8%" x2="82%" y2="92%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.46"/>
+      <stop offset="30%" stop-color="#FFFFFF" stop-opacity="0.11"/>
+      <stop offset="65%" stop-color="#FFFFFF" stop-opacity="0.00"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+    </linearGradient>
+    <linearGradient id="wp-rain-light-rim" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.62"/>
+      <stop offset="45%" stop-color="#7DD3FC" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.30"/>
+    </linearGradient>
+    <clipPath id="wp-rain-light-clip">
+      <circle cx="32" cy="32" r="27"/>
+    </clipPath>
+    <linearGradient id="wp-rain-light-cloud" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#E2E8F0"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+    <linearGradient id="wp-rain-light-drop" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0"/>
+      <stop offset="60%" stop-color="#7DD3FC" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#E0F2FE" stop-opacity="1"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .wp-orb-rain-light * { transform-box: fill-box; }
+    @keyframes wp-rl-fall { 0% { transform: translate(2px,-6px); opacity: 0; } 20% { opacity: .95; } 85% { opacity: .85; } 100% { transform: translate(-3px,14px); opacity: 0; } }
+    @keyframes wp-rl-cloud { 0%,100% { transform: translateX(-1.2px); } 50% { transform: translateX(1.2px); } }
+    @keyframes wp-rl-ripple { 0% { transform: scale(.45); opacity: .55; } 100% { transform: scale(1.4); opacity: 0; } }
+    .wp-rl-cloud { animation: wp-rl-cloud calc(8s * var(--wp-speed, 1)) ease-in-out infinite; }
+    .wp-rl-d1 { animation: wp-rl-fall calc(1.75s * var(--wp-speed, 1)) linear infinite; }
+    .wp-rl-d2 { animation: wp-rl-fall calc(1.75s * var(--wp-speed, 1)) linear .55s infinite; }
+    .wp-rl-d3 { animation: wp-rl-fall calc(1.75s * var(--wp-speed, 1)) linear 1.1s infinite; }
+    .wp-rl-d4 { animation: wp-rl-fall calc(1.75s * var(--wp-speed, 1)) linear .28s infinite; }
+    .wp-rl-rip { transform-origin: center; animation: wp-rl-ripple calc(2.4s * var(--wp-speed, 1)) ease-out infinite; }
+    @media (prefers-reduced-motion: reduce) {
+      .wp-orb-rain-light * { animation: none !important; }
+    }
+  </style>
+
+  <circle cx="32" cy="32" r="27" fill="url(#wp-rain-light-bg)"/>
+
+  <g clip-path="url(#wp-rain-light-clip)">
+    <ellipse class="wp-rl-rip" cx="31" cy="51" rx="7.2" ry="1.6" fill="none" stroke="#7DD3FC" stroke-width="0.85" opacity="0.45"/>
+    <g stroke="url(#wp-rain-light-drop)" stroke-width="1.55" stroke-linecap="round">
+      <line class="wp-rl-d1" x1="23" y1="36" x2="21.5" y2="41.8"/>
+      <line class="wp-rl-d2" x1="31" y1="37" x2="29.5" y2="42.8"/>
+      <line class="wp-rl-d3" x1="39" y1="36" x2="37.5" y2="41.8"/>
+      <line class="wp-rl-d4" x1="45" y1="38" x2="43.5" y2="43.2"/>
+    </g>
+    <g class="wp-rl-cloud">
+      <path d="M18 35.5h27.5a6 6 0 0 0 .7-11.96 8.8 8.8 0 0 0-16.8-2.1 6.4 6.4 0 0 0-11.4 14.06Z" fill="url(#wp-rain-light-cloud)"/>
+    </g>
+    <ellipse cx="26" cy="14.5" rx="14" ry="7" fill="url(#wp-rain-light-glass)" transform="rotate(-14 26 14.5)"/>
+    <circle cx="32" cy="32" r="27" fill="url(#wp-rain-light-glass)" opacity="0.22"/>
+  </g>
+
+  <circle cx="32" cy="32" r="26.6" fill="none" stroke="url(#wp-rain-light-rim)" stroke-width="1"/>
+
+</svg>

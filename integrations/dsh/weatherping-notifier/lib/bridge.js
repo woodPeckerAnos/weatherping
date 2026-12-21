@@ -1,5 +1,6 @@
 import { sendDesktopNotification } from './desktop.js';
 import { normalizeNotification, notificationKey, SseParser } from './events.js';
+import { notificationsUrl } from './config.js';
 
 const textOf = (error) => error instanceof Error ? error.message : String(error);
 
@@ -19,7 +20,7 @@ function abortDelay(milliseconds, signal) {
 /** Push relay owned by the DSH Host plugin; no weather API calls happen here. */
 export class NotificationBridge {
   constructor(config = {}, dependencies = {}) {
-    this.endpoint = config.endpoint ?? 'http://127.0.0.1:60968/v1/notifications/stream';
+    this.endpoint = config.endpoint ?? notificationsUrl();
     this.token = config.token;
     this.desktop = config.desktop !== false;
     this.reconnectDelayMs = Math.max(250, Math.min(60_000, Number(config.reconnectDelayMs) || 2000));
@@ -29,6 +30,8 @@ export class NotificationBridge {
     this.sendSession = dependencies.sendSession;
     this.logger = dependencies.logger ?? console;
     this.platform = dependencies.platform ?? process.platform;
+    this.now = dependencies.now ?? Date.now;
+    this.mutedUntil = 0;
     this.controller = new AbortController();
     this.seen = new Set();
     this.pending = new Set();
@@ -41,6 +44,17 @@ export class NotificationBridge {
   start() {
     this.loop ??= this.run();
     return this;
+  }
+
+  muteFor(minutes = 60) {
+    const duration = Math.max(0, Math.min(24 * 60, Number(minutes) || 0));
+    this.mutedUntil = this.now() + duration * 60_000;
+    return { mutedUntil: this.mutedUntil };
+  }
+
+  unmute() {
+    this.mutedUntil = 0;
+    return { mutedUntil: 0 };
   }
 
   accept(value, deliver = true) {
@@ -91,7 +105,7 @@ export class NotificationBridge {
   async deliver(notification) {
     const channels = [];
     if (this.desktop) {
-      if (['darwin', 'win32'].includes(this.platform)) {
+      if (this.mutedUntil <= this.now() && ['darwin', 'win32'].includes(this.platform)) {
         channels.push({ name: 'desktop', promise: this.sendDesktop(notification, { platform: this.platform }) });
       }
     }

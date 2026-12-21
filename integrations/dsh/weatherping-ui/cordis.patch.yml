@@ -1,0 +1,39 @@
+- insert:
+    - id: weatherping-ui
+      name: '@local/weatherping-ui'
+      config:
+        mcpUrl: !!js 'process.env.WEATHERPING_MCP_URL ?? "http://127.0.0.1:8787/mcp"'
+        token: !!js 'process.env.WEATHERPING_MCP_TOKEN ?? ""'
+    - id: preset-weatherping
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: weatherping
+        name: WeatherPing
+        description: Dedicated weather rules and evaluations; weatherping-* tools only.
+        order: 20
+        plugins:
+          - id: weatherping-persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              complete: true
+              includeRuntimeContext: false
+              prefix: |-
+                你是 WeatherPing 天气助手，只处理地点、天气状态、规则和自然语言试算。
+                只能使用 weatherping 工具；不要读取、修改或执行项目代码，不要调用其他工具。
+                未知地点时先询问城市或经纬度与 IANA 时区，再调用 weatherping_set_location。
+                用口语理解需求，优先最少的工具调用。upsert/patch 会立即保存规则，不要称为未提交预览。
+                返回规则名、自然语言条件、当前 trial 与视野 warnings；不要展示完整规则 JSON 或日志。
+          - id: weatherping-tool-policy
+            name: '@deepseek-ai/dsh-tool-registry-native'
+            config:
+              allow:
+                - mcp__weatherping__weatherping_status
+                - mcp__weatherping__weatherping_rules_list
+                - mcp__weatherping__weatherping_set_location
+                - mcp__weatherping__weatherping_rule_upsert
+                - mcp__weatherping__weatherping_rule_patch
+                - mcp__weatherping__weatherping_rule_toggle
+                - mcp__weatherping__weatherping_rule_delete
+                - mcp__weatherping__weatherping_evaluate
+                - mcp__weatherping__weatherping_tick
+                - mcp__weatherping__weatherping_test_notify

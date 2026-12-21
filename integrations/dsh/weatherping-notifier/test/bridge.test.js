@@ -3,15 +3,23 @@ import test from 'node:test';
 import { NotificationBridge } from '../lib/bridge.js';
 import { notificationKey, SseParser } from '../lib/events.js';
 import { desktopCommand } from '../lib/desktop.js';
+import { daemonBaseUrl, notificationsUrl } from '../lib/config.js';
 
 const record = (ruleId = 'rain', at = '2026-12-21T07:00:00.000Z') => ({
   at, ruleId, level: 'met', title: '雨停提醒', body: '陶溪川雨停啦！', meta: {},
 });
 
+test('MCP URL is the shared source of truth for notifier daemon endpoints', () => {
+  assert.equal(daemonBaseUrl(undefined), 'http://127.0.0.1:8787');
+  assert.equal(daemonBaseUrl('http://localhost:9999/mcp?ignored=true'), 'http://localhost:9999');
+  assert.equal(notificationsUrl('http://127.0.0.1:9999/mcp'), 'http://127.0.0.1:9999/v1/notifications/stream');
+  assert.equal(notificationsUrl(undefined, 'http://example.invalid/events'), 'http://example.invalid/events');
+});
+
 test('SSE parser handles fragmented UTF-8, comments and multi-line data', () => {
   const events = [];
   const parser = new SseParser((event) => events.push(event));
-  const text = ': keep-alive\n\nevent: notification\ndata: {"title":"陶溪川",\ndata: "ok":true}\n\n';
+  const text = ': keep-alive\r\n\r\nevent: notification\r\ndata: {"title":"陶溪川",\r\ndata: "ok":true}\r\n\r\n';
   const bytes = new TextEncoder().encode(text);
   const decoder = new TextDecoder();
   for (const byte of bytes) parser.push(decoder.decode(Uint8Array.of(byte), { stream: true }));
@@ -96,4 +104,30 @@ test('desktop commands pass notification text as inert argv on macOS and Windows
   assert.ok(!windows.args.includes('-ExecutionPolicy'));
   assert.match(windows.args.join('\n'), /CreateTextNode/);
   assert.throws(() => desktopCommand(message, 'linux'), /unsupported/);
+});
+
+test('mute suppresses desktop delivery without waking an optional session or replaying later', async () => {
+  let now = 1000;
+  const desktop = [];
+  const session = [];
+  const bridge = new NotificationBridge({ desktop: true }, {
+    platform: 'darwin', now: () => now,
+    sendDesktop: async (notification) => { desktop.push(notification.ruleId); },
+    sendSession: async (notification) => { session.push(notification.ruleId); },
+    logger: { warn: () => undefined, info: () => undefined },
+  });
+  bridge.muteFor(60);
+  bridge.accept(record('muted'));
+  await bridge.delivery;
+  assert.deepEqual(desktop, []);
+  assert.deepEqual(session, ['muted']);
+  bridge.accept(record('deduped'));
+  await bridge.delivery;
+  assert.deepEqual(session, ['muted', 'deduped']);
+  assert.equal(bridge.accept(record('muted')), false);
+  bridge.unmute();
+  bridge.accept(record('audible'));
+  await bridge.delivery;
+  assert.deepEqual(desktop, ['audible']);
+  await bridge.stop();
 });
