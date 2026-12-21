@@ -16,7 +16,14 @@ export class WeatherBackdropEngine {
     this.rafId = null;
     this.lastDraw = 0;
     this.elapsed = 0;
-    this.reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    this.motionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)") ?? null;
+    this.reducedMotion = this.motionQuery?.matches ?? false;
+    this._onMotion = (event) => {
+      this.reducedMotion = event.matches;
+      for (const rec of this.cards.values()) this._syncPlate(rec);
+      this._ensureLoop();
+    };
+    this.motionQuery?.addEventListener?.("change", this._onMotion);
 
     this.observer = new IntersectionObserver(
       (entries) => {
@@ -73,6 +80,7 @@ export class WeatherBackdropEngine {
     this.rafId = null;
     this.observer.disconnect();
     document.removeEventListener("visibilitychange", this._onVis);
+    this.motionQuery?.removeEventListener?.("change", this._onMotion);
     this.cards.clear();
   }
 

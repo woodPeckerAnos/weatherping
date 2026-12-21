@@ -8,6 +8,7 @@ export type OrbState = "standby" | "offline" | "thunderstorm" | "rain-heavy" |
 export interface WeatherUiSnapshot {
   readonly configured: boolean;
   readonly locationName?: string;
+  readonly timeZone?: string;
   readonly updatedAt?: string;
   readonly stale: boolean;
   readonly sourcePrimary: "hardware" | "cloud" | "none";
@@ -125,6 +126,7 @@ export function createWeatherUiSnapshot(input: WeatherUiProjectionInput): Weathe
   return {
     configured: location !== null,
     ...(location?.name ? { locationName: location.name } : {}),
+    ...(location ? { timeZone: location.timeZone } : {}),
     ...(freshest ? { updatedAt: freshest.at.toISOString() } : {}),
     stale,
     sourcePrimary: hardware ? "hardware" : cloud ? "cloud" : "none",

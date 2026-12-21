@@ -50,6 +50,7 @@ test("home-rain owns dry and wind while the cloud supplies temperature and sky",
   assert.equal(snapshot.condition.tempC, 18);
   assert.equal(snapshot.sourcePrimary, "hardware");
   assert.equal(snapshot.sourceLabel, "本地实时");
+  assert.equal(snapshot.timeZone, "Asia/Shanghai");
   assert.deepEqual(snapshot.activeRules, [{ id: "rain", name: "关窗提醒", enabled: true, status: "idle" }]);
 });
 
@@ -85,6 +86,7 @@ test("clear hold and stale projections remain minimal and JSON serializable", ()
   assert.equal(empty.condition.orbState, "standby");
   assert.equal(empty.stale, false);
   assert.equal("updatedAt" in empty, false);
+  assert.equal(empty.timeZone, "Asia/Shanghai");
   assert.ok(!JSON.stringify(empty).includes("clauses"));
 });
 

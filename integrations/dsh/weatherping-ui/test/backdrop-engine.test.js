@@ -30,8 +30,15 @@ function engineEnvironment(reducedMotion = false) {
   const callbacks = new Map();
   const listeners = new Map();
   const observers = [];
+  const motionListeners = new Set();
+  const motionQuery = {
+    matches: reducedMotion,
+    addEventListener: (name, listener) => { if (name === 'change') motionListeners.add(listener); },
+    removeEventListener: (name, listener) => { if (name === 'change') motionListeners.delete(listener); },
+    change(matches) { this.matches = matches; for (const listener of motionListeners) listener({ matches }); },
+  };
   let nextId = 1;
-  globalThis.window = { devicePixelRatio: 1, matchMedia: () => ({ matches: reducedMotion }) };
+  globalThis.window = { devicePixelRatio: 1, matchMedia: () => motionQuery };
   globalThis.document = {
     hidden: false,
     addEventListener: (name, listener) => listeners.set(name, listener),
@@ -51,7 +58,7 @@ function engineEnvironment(reducedMotion = false) {
     trigger(target, isIntersecting) { this.callback([{ target, isIntersecting }]); }
   };
   return {
-    callbacks, listeners, observers,
+    callbacks, listeners, observers, motionQuery, motionListeners,
     step(now) {
       const pending = [...callbacks.values()];
       callbacks.clear();
@@ -126,6 +133,25 @@ test('reduced motion draws one static frame without scheduling RAF', (t) => {
   engine.register(staticCard.canvas, 'clear');
   assert.equal(env.callbacks.size, 0);
   assert.equal(staticCard.plate.style.animationPlayState, 'paused');
+});
+
+test('runtime reduced-motion changes stop and resume the shared engine', (t) => {
+  const env = engineEnvironment();
+  const engine = new WeatherBackdropEngine({ calmFps: 30 });
+  t.after(() => { engine.destroy(); env.cleanup(); });
+  const { canvas, plate } = fakeCanvas([]);
+  engine.register(canvas, 'clear');
+  assert.equal(env.callbacks.size, 1);
+  env.motionQuery.change(true);
+  assert.equal(engine.reducedMotion, true);
+  assert.equal(env.callbacks.size, 0);
+  assert.equal(plate.style.animationPlayState, 'paused');
+  env.motionQuery.change(false);
+  assert.equal(engine.reducedMotion, false);
+  assert.equal(env.callbacks.size, 1);
+  assert.equal(plate.style.animationPlayState, 'running');
+  engine.destroy();
+  assert.equal(env.motionListeners.size, 0);
 });
 
 test('shared loop draws visible cards at no more than 30fps in calm mode', (t) => {

@@ -23,6 +23,10 @@ export function compactNotification(notification, maximum = 18) {
   return characters.length > maximum ? `${characters.slice(0, maximum - 1).join('')}…` : source;
 }
 
+export function shouldSubmitEnter(event) {
+  return event?.key === 'Enter' && event.isComposing !== true && event.keyCode !== 229;
+}
+
 /** Every inline instance gets its own SVG paint-server/clip-path namespace. */
 export function namespaceSvg(svg, prefix) {
   const ids = [...svg.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
@@ -207,7 +211,7 @@ const ALERT_TYPE_KEYS = { rainstorm: 'alertTypeRainstorm', typhoon: 'alertTypeTy
 const PHASE_KEYS = { idle: 'phaseIdle', pending: 'phasePending', announced: 'phaseAnnounced', firing: 'phaseFiring', done: 'phaseDone', expired: 'phaseExpired' };
 const PHASE_ZH = { idle: '待机', pending: '确认中', announced: '已播报', firing: '命中中', done: '已完成', expired: '已过期' };
 const CARD_ZH = {
-  currentConditions: '当前', futureConditions: '未来 {minutes} 分钟内', weatherMetric: '天气指标',
+  currentConditions: '当前', futureConditions: '未来 {minutes} 分钟内',
   joinOr: ' 或 ', joinAnd: ' 且 ',
   alertCondition: '{types}预警 ≥ {minLevel}', alertConditionAnyLevel: '{types}预警',
   anyAlertType: '任意', between: '介于', in: '属于', listSeparator: '、',
@@ -313,7 +317,7 @@ export function phaseLabel(phase, t) {
 
 export function formatMetricClause(clause, t) {
   const metadata = VARIABLE_METADATA[clause.variable];
-  const label = metadata ? (t ? cardText(t, clause.variable) : metadata.label) : String(clause.variable || cardText(t, 'weatherMetric'));
+  const label = metadata ? (t ? cardText(t, clause.variable) : metadata.label) : String(clause.variable || '—');
   const aggregation = { min: 'aggMin', max: 'aggMax', avg: 'aggAvg', integrate: 'aggIntegrate' }[clause.agg];
   const prefix = aggregation ? cardText(t, aggregation) : '';
   const source = clause.source ? cardText(t, 'sourceAnnotation', { source: clause.source }) : '';
@@ -347,8 +351,16 @@ export function naturalCondition(rule, t) {
   return clauses.join(rule.match === 'any' ? cardText(t, 'joinOr') : cardText(t, 'joinAnd'));
 }
 
+const FORMATTER_CACHE = new Map();
+
 function dateParts(date, timeZone, options) {
-  const formatter = new Intl.DateTimeFormat('en-GB', { timeZone, ...options });
+  const key = `${timeZone}:${JSON.stringify(options)}`;
+  let formatter = FORMATTER_CACHE.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-GB', { timeZone, ...options });
+    if (FORMATTER_CACHE.size >= 64) FORMATTER_CACHE.clear();
+    FORMATTER_CACHE.set(key, formatter);
+  }
   return Object.fromEntries(formatter.formatToParts(date).filter((part) => part.type !== 'literal').map((part) => [part.type, part.value]));
 }
 
@@ -417,10 +429,11 @@ export function trialWindowText(trial, t, timeZone = 'Asia/Shanghai') {
   const windows = trial?.windows;
   if (!Array.isArray(windows) || windows.length === 0) return '';
   const first = windows[0];
+  const zone = trial?.timeZone || timeZone;
   const start = validDate(first.start);
   const end = validDate(first.end);
   const minutes = start && end ? Math.max(0, Math.round((end.getTime() - start.getTime()) / 60_000)) : 0;
-  const parts = [cardText(t, 'expectedWindow', { window: formatTimeWindow(first, timeZone), minutes })];
+  const parts = [cardText(t, 'expectedWindow', { window: formatTimeWindow(first, zone), minutes })];
   if (windows.length > 1) parts.push(cardText(t, 'moreWindows', { count: windows.length }));
   if (first.aggregateAnchored === true || trial.aggregateAnchored === true) parts.push(cardText(t, 'aggregateAnchored'));
   return parts.join(' · ');
@@ -456,7 +469,7 @@ export function dryRunCard(payload, t, options = {}) {
   const trial = payload.trial || null;
   const rule = payload.rule;
   const phase = options.phase || payload.state?.phase || '';
-  const timeZone = options.timeZone || 'Asia/Shanghai';
+  const timeZone = trial?.timeZone || options.timeZone || 'Asia/Shanghai';
   const warningCount = payload.warnings?.length || 0;
   const verdictText = payload.nextStep ? cardText(t, 'waitingLocation') : !trial ? cardText(t, 'savedNoTrial') :
     trial.degraded ? cardText(t, 'degraded') : trial.assessment === true ? cardText(t, 'currentMet') :
@@ -485,7 +498,7 @@ export function evaluationCard(trial, t, context = {}) {
   const reference = context.rules?.get(trial.ruleId);
   const rule = reference || { id: trial.ruleId, name: trial.ruleId, enabled: true, clauses: [] };
   const phase = reference?.status || reference?.phase || '';
-  const timeZone = context.timeZone || 'Asia/Shanghai';
+  const timeZone = trial.timeZone || context.timeZone || 'Asia/Shanghai';
   const guidance = trial.degraded ? [cardText(t, 'degraded')] : [];
   const details = (trial.diagnostics || []).map((text) => cardText(t, 'diagnosticLine', { text }));
   for (const window of trial.windows?.slice(1) || []) details.push(cardText(t, 'remainingWindow', { window: formatTimeWindow(window, timeZone) }));
@@ -554,7 +567,10 @@ function parsedArguments(call) {
   try { return JSON.parse(call?.arguments || '{}'); } catch { return {}; }
 }
 
+const TOOL_RESULT_CACHE = new WeakMap();
+
 function readToolResult(entry, calls) {
+  if (typeof entry === 'object' && entry !== null && TOOL_RESULT_CACHE.has(entry)) return TOOL_RESULT_CACHE.get(entry);
   const event = entry?.event;
   if (entry?.type !== 'event' || event?.type !== 'tool/result') return null;
   const message = event.data?.message;
@@ -562,7 +578,10 @@ function readToolResult(entry, calls) {
   const tool = weatherToolName(call?.name);
   if (!tool) return null;
   const text = Array.isArray(message?.content) ? message.content.find((part) => part?.type === 'text')?.text : '';
-  try { return { tool, call, payload: JSON.parse(text || 'null') }; } catch { return null; }
+  let result = null;
+  try { result = { tool, call, payload: JSON.parse(text || 'null') }; } catch { /* malformed tool rows stay hidden */ }
+  if (typeof entry === 'object' && entry !== null) TOOL_RESULT_CACHE.set(entry, result);
+  return result;
 }
 
 function feedback(tool, text, tone = 'ok') {
@@ -641,8 +660,6 @@ export function projectSessionRows(entries, t, snapshot = EMPTY_SNAPSHOT) {
     const result = readToolResult(entry, calls);
     if (!result) continue;
     const { tool, payload } = result;
-    const location = tool === 'weatherping_status' ? payload?.location : tool === 'weatherping_set_location' ? payload?.location : null;
-    if (location?.timeZone) context.timeZone = location.timeZone;
     if (payload?.rule) context.rules.set(payload.rule.id, { ...context.rules.get(payload.rule.id), ...payload.rule, status: payload.state?.phase || context.rules.get(payload.rule.id)?.status });
     if (tool === 'weatherping_rules_list' && Array.isArray(payload)) {
       for (const rule of payload) context.rules.set(rule.id, { ...context.rules.get(rule.id), ...rule });
@@ -654,12 +671,33 @@ export function projectSessionRows(entries, t, snapshot = EMPTY_SNAPSHOT) {
     }
   }
   for (const rule of snapshot?.activeRules || []) context.rules.set(rule.id, { ...context.rules.get(rule.id), ...rule });
+  // Replay location changes in event order; trial.timeZone takes precedence for
+  // dry-run windows, while this zone covers older results and expiresAt.
+  context.timeZone = snapshot?.timeZone || 'Asia/Shanghai';
   const projected = [];
+  const liveAttempts = new Map();
   for (const entry of list) {
-    if (entry?.type !== 'event' || !entry.event) continue;
+    if (!entry?.event) continue;
     const event = entry.event;
     const key = `${event.seq}-${event.type}`;
     try {
+      if (entry.type === 'transient' && event.type === 'assistant/live-chunk') {
+        const data = event.data;
+        if (data?.chunk?.type !== 'text-delta' || typeof data.chunk.text !== 'string') continue;
+        const attemptKey = `${data.turn}:${data.step}`;
+        let attempt = liveAttempts.get(attemptKey);
+        if (!attempt || attempt.attemptId !== data.attemptId) {
+          if (attempt) projected.splice(projected.indexOf(attempt.row), 1);
+          attempt = { attemptId: data.attemptId, blocks: new Map(), row: { key: `live-${data.attemptId}`, role: 'assistant', text: '', live: true } };
+          liveAttempts.set(attemptKey, attempt);
+          projected.push(attempt.row);
+        }
+        const index = data.chunk.index ?? 0;
+        attempt.blocks.set(index, (attempt.blocks.get(index) || '') + data.chunk.text);
+        attempt.row.text = [...attempt.blocks.entries()].sort((a, b) => a[0] - b[0]).map(([, text]) => text).join('\n').trim();
+        continue;
+      }
+      if (entry.type !== 'event') continue;
       if (event.type === 'user/message') {
         // `user/message` data IS the UserMessage; injected context shares the type under another source kind.
         const kind = event.data?.source?.kind;
@@ -669,11 +707,20 @@ export function projectSessionRows(entries, t, snapshot = EMPTY_SNAPSHOT) {
       }
       if (event.type === 'assistant/message') {
         const text = messageText(event.data?.message);
-        if (text) projected.push({ key, role: 'assistant', text });
+        const attemptKey = `${event.data?.turn}:${event.data?.step}`;
+        const live = liveAttempts.get(attemptKey);
+        if (live) {
+          const index = projected.indexOf(live.row);
+          if (text) projected[index] = { key, role: 'assistant', text };
+          else projected.splice(index, 1);
+          liveAttempts.delete(attemptKey);
+        } else if (text) projected.push({ key, role: 'assistant', text });
       }
       if (event.type === 'tool/result') {
         const result = readToolResult(entry, calls);
         if (!result) continue;
+        const location = result.tool === 'weatherping_status' || result.tool === 'weatherping_set_location' ? result.payload?.location : null;
+        if (location?.timeZone) context.timeZone = location.timeZone;
         const items = projectToolResult(result.tool, result.payload, t, context, result.call);
         items.forEach((item, index) => projected.push({ ...item, key: `${key}-${index}` }));
       }
@@ -682,7 +729,7 @@ export function projectSessionRows(entries, t, snapshot = EMPTY_SNAPSHOT) {
   // Cap raw content first, then fold each user message and every following
   // assistant/tool projection into one chronological flat turn.
   const turns = [];
-  for (const row of projected.slice(-100)) {
+  for (const row of projected.filter((row) => row.role !== 'assistant' || row.text).slice(-100)) {
     if (row.role === 'user' || turns.length === 0) {
       turns.push({ key: row.key, role: 'turn', user: row.role === 'user' ? { key: row.key, text: row.text } : null, items: [] });
     }

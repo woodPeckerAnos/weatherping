@@ -54,6 +54,8 @@ export interface NotificationRecord extends NotificationMessage {
 
 export interface DryRunResult {
   readonly ruleId: string;
+  /** Location zone at evaluation time; historical cards must not inherit a later location's zone. */
+  readonly timeZone: string;
   readonly assessment: ReturnType<typeof assessTimeline>;
   readonly windows: ReturnType<typeof findQualifyingWindows>;
   readonly degraded: boolean;
@@ -421,6 +423,7 @@ export class WeatherPingService {
       const timeline = resolveTimeline([...sources.values()], { now, horizonMinutes: rule.horizonMinutes });
       return {
         ruleId: rule.id,
+        timeZone: location.timeZone,
         assessment: assessTimeline(rule, timeline),
         windows: findQualifyingWindows(rule, timeline),
         degraded: timeline.degraded,

@@ -92,6 +92,7 @@ test("MCP supports natural-language location, minimal upsert, patch, toggle and 
   assert.equal(location.location.name, "家");
   const withTrial = toolJson(await client.callTool({ name: "weatherping_rule_upsert", arguments: minimal }));
   assert.equal(withTrial.trial.assessment, true);
+  assert.equal(withTrial.trial.timeZone, "Asia/Shanghai");
   assert.equal(withTrial.rule.broadcast.confirmTicks, 2);
   assert.equal(source.calls, 1);
 

@@ -241,6 +241,7 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
   transition: transform 180ms var(--wp-ease-spring);
 }
+.wp-switch::before { content: ''; position: absolute; inset: -5px; }
 .wp-switch[aria-checked="true"] { background: var(--wp-accent); }
 .wp-switch[aria-checked="true"]::after { transform: translateX(14px); }
 .wp-switch:disabled { opacity: .5; cursor: wait; }
@@ -333,6 +334,10 @@
 .wp-drawer-foot { padding: 16px 24px 20px; border-top: 1px solid var(--wp-line); }
 
 @media (max-width: 520px) { .wp-weather-drawer { top: 0; right: 0; bottom: 0; width: 100vw; border-radius: 0; } }
+@media (pointer: coarse) {
+  .wp-rule-row { min-height: 44px; }
+  .wp-switch::before { inset: -13px -6px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .wp-orb-anchor.is-snapping, .wp-alert-text, .wp-pop-entry, .wp-switch, .wp-switch::after { transition: none !important; }
 }

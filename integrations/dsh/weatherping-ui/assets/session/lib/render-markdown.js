@@ -154,6 +154,13 @@ export function renderMarkdown(markdown) {
       pLines.push(lines[i]);
       i++;
     }
+    // A line excluded by the paragraph lookahead but not recognized as a
+    // complete block (for example ```c++ or an empty heading) is plain text.
+    // Always consume it: leaving i unchanged would freeze the whole drawer.
+    if (pLines.length === 0) {
+      pLines.push(lines[i]);
+      i++;
+    }
     out.push(`<p class="wp-md-p">${pLines.map(renderInline).join("<br />")}</p>`);
   }
 

@@ -129,7 +129,7 @@ window.__ModuleLoader__.load({
         h('input', {
           className: 'wp-entry-input', value: text, placeholder: t('quickPlaceholder'),
           'aria-label': t('quickPlaceholder'), onChange: (event) => setText(event.target.value),
-          onKeyDown: (event) => { if (event.key === 'Enter') { event.preventDefault(); open(); } },
+          onKeyDown: (event) => { if (shouldSubmitEnter(event)) { event.preventDefault(); open(); } },
         }),
         h('button', { type: 'button', className: 'wp-entry-go', onClick: open }, t('openSession')));
     }
@@ -234,7 +234,7 @@ window.__ModuleLoader__.load({
     }
 
     function FeedbackLine({ row }) {
-      return h('div', { className: `wp-feedback-line is-${row.tone || 'ok'}`, 'data-row': true },
+      return h('div', { className: `wp-feedback-line is-${row.tone || 'ok'}`, 'data-row': true, role: 'status', 'aria-live': 'polite', 'aria-atomic': true },
         h('span', null, h('span', { className: 'wp-dot-ok', 'aria-hidden': true }), row.text),
         h('span', { className: 'wp-feedback-tag' }, row.tag));
     }
@@ -282,7 +282,7 @@ window.__ModuleLoader__.load({
               ref: inputRef,
               className: 'wp-entry-input', value: input, placeholder: t('sessionPlaceholder'), 'aria-label': t('sessionPlaceholder'),
               disabled: sending, onChange: (event) => setInput(event.target.value),
-              onKeyDown: (event) => { if (event.key === 'Enter' && input.trim() && !sending) { event.preventDefault(); onSend(input); } },
+              onKeyDown: (event) => { if (shouldSubmitEnter(event) && input.trim() && !sending) { event.preventDefault(); onSend(input); } },
             }),
             h('button', { type: 'button', className: 'wp-entry-go', disabled: sending || !input.trim(), onClick: () => onSend(input) }, t('send')))));
     }
@@ -499,8 +499,8 @@ window.__ModuleLoader__.load({
       }, [t]);
 
       useEffect(() => {
-        if (sessionRef.current) refreshRows(sessionRef.current);
-      }, [snapshot, refreshRows]);
+        if (drawerOpen && sessionRef.current) refreshRows(sessionRef.current);
+      }, [snapshot, refreshRows, drawerOpen]);
 
       const attachSession = useCallback((reference) => {
         unsubscribeSession.current?.();

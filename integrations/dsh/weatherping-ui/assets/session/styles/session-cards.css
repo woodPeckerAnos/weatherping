@@ -370,6 +370,7 @@
   transition: background 180ms ease;
 }
 .wp-mini-switch.on { background: #38BDF8; }
+.wp-mini-switch::before { content: ''; position: absolute; inset: -5px; }
 .wp-mini-switch::after {
   content: '';
   position: absolute;
@@ -388,4 +389,7 @@
 @media (prefers-reduced-motion: reduce) {
   .wp-card-plate { animation: none !important; }
   .wp-mini-switch, .wp-mini-switch::after, .wp-chev { transition: none !important; }
+}
+@media (pointer: coarse) {
+  .wp-mini-switch::before { inset: -14px -7px; }
 }

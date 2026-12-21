@@ -62,7 +62,6 @@
     "muteFailed": "Mute sync failed; restored the previous setting",
     "currentConditions": "Currently: ",
     "futureConditions": "Within {minutes} minutes: ",
-    "weatherMetric": "Weather metric",
     "joinOr": " or ",
     "joinAnd": " and ",
     "alertCondition": "{types} alert ≥ {minLevel}",

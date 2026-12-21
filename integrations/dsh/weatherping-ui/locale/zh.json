@@ -62,7 +62,6 @@
     "muteFailed": "静音状态未同步，已恢复原设置",
     "currentConditions": "当前",
     "futureConditions": "未来 {minutes} 分钟内",
-    "weatherMetric": "天气指标",
     "joinOr": " 或 ",
     "joinAnd": " 且 ",
     "alertCondition": "{types}预警 ≥ {minLevel}",

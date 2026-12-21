@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { renderMarkdown } from '../assets/session/lib/render-markdown.js';
 
@@ -33,4 +34,21 @@ test('markdown supports quotes, tables and code without raw injection', () => {
   assert.match(html, /wp-md-table/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.ok(!html.includes('<script>'));
+});
+
+test('unrecognized block-like lines always make progress instead of freezing streaming UI', () => {
+  const moduleUrl = new URL('../assets/session/lib/render-markdown.js', import.meta.url).href;
+  const program = `
+    import { renderMarkdown } from ${JSON.stringify(moduleUrl)};
+    const samples = ['\`\`\`c++\\nint main() {}', '\`\`\`js extra\\nconst x = 1;', '#### '];
+    for (const sample of samples) console.log(JSON.stringify(renderMarkdown(sample)));
+  `;
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', program], { encoding: 'utf8', timeout: 2000 });
+  assert.equal(result.status, 0, result.error?.message || result.stderr);
+  const outputs = result.stdout.trim().split('\n').map((line) => JSON.parse(line));
+  assert.equal(outputs.length, 3);
+  assert.match(outputs[0], /\`\`\`c\+\+/);
+  assert.match(outputs[0], /int main\(\) \{\}/);
+  assert.match(outputs[1], /\`\`\`js extra/);
+  assert.match(outputs[2], /####/);
 });

@@ -5,7 +5,7 @@ import {
   SseParser, STREAM_PATH, VARIABLE_METADATA, callWeatherApi, cardTheme, compactNotification, dryRunCard,
   evaluationCard, formatAlertClause, formatMetricClause, formatTimeWindow, formatVariableValue, namespaceSvg,
   orbTransitionDelay, phaseLabel, projectSessionRows, projectToolResult, resolveOrbState, statusCard,
-  subscribeWeather, trialWindowText,
+  shouldSubmitEnter, subscribeWeather, trialWindowText,
 } from '../lib/ui-utils.js';
 
 const snapshot = {
@@ -32,6 +32,13 @@ test('notification pills are one short Unicode-safe line', () => {
   const text = compactNotification({ title: '突雨关窗', body: '办公室窗户还开着，请记得及时关闭窗户' });
   assert.equal(Array.from(text).length, 18);
   assert.ok(!text.includes('\n'));
+});
+
+test('Enter submission ignores active IME composition and keyCode 229', () => {
+  assert.equal(shouldSubmitEnter({ key: 'Enter', isComposing: false }), true);
+  assert.equal(shouldSubmitEnter({ key: 'Enter', isComposing: true }), false);
+  assert.equal(shouldSubmitEnter({ key: 'Enter', keyCode: 229 }), false);
+  assert.equal(shouldSubmitEnter({ key: ' ', isComposing: false }), false);
 });
 
 test('inline SVG ids and every reference are namespaced per occurrence', () => {
@@ -292,6 +299,54 @@ test('session projection keeps assistant text and cards in event order within ea
   assert.deepEqual(turns.map((turn) => turn.user?.text ?? null), [null, '第一条', '第二条']);
   assert.deepEqual(turns[1].items.map((item) => item.role), ['assistant', 'dryrun', 'assistant']);
   assert.deepEqual(turns[1].items.filter((item) => item.role === 'assistant').map((item) => item.text), ['创建前说明', '创建后补充']);
+});
+
+test('real DSH live chunks stream text and settle without duplication around tool cards', () => {
+  const result = { ok: true, rule, warnings: [], trial: { assessment: false, degraded: false } };
+  const user = { type: 'event', event: { seq: 1, type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '创建规则' }] } } };
+  const live = [
+    { type: 'transient', event: { seq: 1.5, type: 'assistant/live-chunk', data: { attemptId: 'a1', turn: 1, step: 0, chunk: { type: 'text-delta', index: 0, text: '**正在' } } } },
+    { type: 'transient', event: { seq: 1.6, type: 'assistant/live-chunk', data: { attemptId: 'a1', turn: 1, step: 0, chunk: { type: 'reasoning-delta', index: 1, text: '不显示' } } } },
+    { type: 'transient', event: { seq: 1.7, type: 'assistant/live-chunk', data: { attemptId: 'a1', turn: 1, step: 0, chunk: { type: 'text-delta', index: 0, text: '创建**' } } } },
+  ];
+  const call = { type: 'event', event: { seq: 3, type: 'tool/call', data: { callId: 'c1', name: 'weatherping_rule_upsert', arguments: '{}' } } };
+  const toolResult = { type: 'event', event: { seq: 4, type: 'tool/result', data: { message: { toolCallId: 'c1', content: [{ type: 'text', text: JSON.stringify(result) }] } } } };
+  const streaming = projectSessionRows([user, ...live, call, toolResult]);
+  assert.deepEqual(streaming[0].items.map((item) => item.role), ['assistant', 'dryrun']);
+  assert.equal(streaming[0].items[0].text, '**正在创建**');
+  assert.equal(streaming[0].items[0].live, true);
+
+  const durable = { type: 'event', event: { seq: 2, type: 'assistant/message', data: { turn: 1, step: 0, message: { content: [{ type: 'text', text: '**正在创建**' }] } } } };
+  const nextLive = { type: 'transient', event: { seq: 4.5, type: 'assistant/live-chunk', data: { attemptId: 'a2', turn: 1, step: 1, chunk: { type: 'text-delta', index: 0, text: '已完成。' } } } };
+  const nextDurable = { type: 'event', event: { seq: 5, type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '已完成。' }] } } } };
+  const settled = projectSessionRows([user, ...live, durable, call, toolResult, nextLive, nextDurable]);
+  assert.deepEqual(settled[0].items.map((item) => item.role), ['assistant', 'dryrun', 'assistant']);
+  assert.deepEqual(settled[0].items.filter((item) => item.role === 'assistant').map((item) => item.text), ['**正在创建**', '已完成。']);
+  assert.equal(settled[0].items.filter((item) => item.live).length, 0);
+});
+
+test('multiple streamed text blocks retain their index boundaries at settlement', () => {
+  const rows = projectSessionRows([
+    { type: 'transient', event: { seq: 1.5, type: 'assistant/live-chunk', data: { attemptId: 'a1', turn: 1, step: 0, chunk: { type: 'text-delta', index: 0, text: '第一段' } } } },
+    { type: 'transient', event: { seq: 1.6, type: 'assistant/live-chunk', data: { attemptId: 'a1', turn: 1, step: 0, chunk: { type: 'text-delta', index: 1, text: '第二段' } } } },
+    { type: 'event', event: { seq: 2, type: 'assistant/message', data: { turn: 1, step: 0, message: { content: [{ type: 'text', text: '第一段' }, { type: 'text', text: '第二段' }] } } } },
+  ]);
+  assert.equal(rows[0].items.length, 1);
+  assert.equal(rows[0].items[0].text, '第一段\n第二段');
+});
+
+test('trial and current snapshot time zones prevent Shanghai-only window formatting', () => {
+  const window = { start: '2026-07-01T13:00:00Z', end: '2026-07-01T14:00:00Z' };
+  assert.equal(trialWindowText({ timeZone: 'America/New_York', windows: [window] }), '预计 09:00–10:00 达标（持续 60 分钟）');
+  const trial = { ruleId: 'rain', assessment: false, degraded: false, diagnostics: [], windows: [window] };
+  const historical = evaluationCard({ ...trial, timeZone: 'America/New_York' }, undefined, { timeZone: 'Asia/Shanghai' });
+  assert.equal(historical.window, '预计 09:00–10:00 达标（持续 60 分钟）');
+  const entries = [
+    { type: 'event', event: { seq: 1, type: 'tool/call', data: { callId: 'e1', name: 'weatherping_evaluate', arguments: '{}' } } },
+    { type: 'event', event: { seq: 2, type: 'tool/result', data: { message: { toolCallId: 'e1', content: [{ type: 'text', text: JSON.stringify([trial]) }] } } } },
+  ];
+  const rows = projectSessionRows(entries, undefined, { timeZone: 'America/New_York', activeRules: [{ ...rule, status: 'idle' }] });
+  assert.equal(rows[0].items[0].card.window, '预计 09:00–10:00 达标（持续 60 分钟）');
 });
 
 test('weather subscription uses the Host route, reports disconnect and reconnects', async () => {
