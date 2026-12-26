@@ -58,6 +58,8 @@ DeepSeek Harness 可直接安装项目内的纯配置 bundle：[integrations/dsh
 | `WEATHERPING_LATITUDE` / `WEATHERPING_LONGITUDE` / `WEATHERPING_TIME_ZONE` | 仅在快照没有地点时作为首次初始值；三者需同时提供 |
 | `WEATHERPING_LOCATION_NAME` | 可选地点名称 |
 
+Token 解析顺序：显式参数（CLI / 插件 `config.token`）→ 环境变量。daemon 校验与客户端请求头用的是同一个解析结果。环境变量名的唯一真源是仓库根的 `env-names.json`，`pnpm depcheck` 会校验各包常量与它一致。
+
 默认始终启用 `open-meteo`，角色为 `both`，同时补齐当前实况和预报。默认轮询为 `pollSeconds: 180`、`idlePollSeconds: 300`，保留足够的二次确认间隔并控制日调用量。
 
 ## 可选 YAML 高级覆盖

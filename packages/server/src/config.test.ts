@@ -11,7 +11,10 @@ test("zero config enables open-meteo for observations and forecasts with safe de
   assert.equal(config.service.location, undefined);
   assert.equal(config.service.storage.dataDir, join(homedir(), ".weatherping"));
   assert.deepEqual(config.service.scheduler, { pollSeconds: 180, idlePollSeconds: 300 });
-  assert.deepEqual(config.server, { host: "127.0.0.1", port: 8790, tokenEnv: "WEATHERPING_MCP_TOKEN", ingestRatePerMinute: 60 });
+  assert.deepEqual(config.server, {
+    host: "127.0.0.1", port: 8790, tokenEnv: "WEATHERPING_MCP_TOKEN", ingestRatePerMinute: 60,
+    DEFAULT_HOST: "127.0.0.1", DEFAULT_PORT: 8790
+  });
   assert.equal(config.service.sources.length, 1);
   assert.equal(config.service.sources[0]?.id, "open-meteo");
   assert.equal(config.service.sources[0]?.role, "both");
@@ -102,4 +105,22 @@ test("http-ingest and non-loopback MCP still require explicit tokens", async (co
   await writeFile(path, "sources:\n  - { id: rain, enabled: true, type: http-ingest, kind: device, role: observation, priority: 1, provides: [is_precipitating], staleAfterMinutes: 5, tokenEnv: RAIN_TOKEN }\n", "utf8");
   await assert.rejects(loadConfig(path, {}), /tokenEnv/);
   await assert.rejects(loadConfig(undefined, {}, { host: "0.0.0.0" }), /requires WEATHERPING_MCP_TOKEN/);
+});
+
+test("token resolves once: explicit override beats the environment and unblocks non-loopback hosts", async () => {
+  assert.equal((await loadConfig(undefined, { WEATHERPING_MCP_TOKEN: "env-secret" })).server.token, "env-secret");
+  const explicit = await loadConfig(undefined, { WEATHERPING_MCP_TOKEN: "env-secret" }, { token: "explicit", host: "0.0.0.0" });
+  assert.equal(explicit.server.token, "explicit");
+  assert.equal(explicit.server.tokenEnv, "WEATHERPING_MCP_TOKEN");
+  assert.ok(!JSON.stringify(redactedConfig(explicit)).includes("explicit"));
+});
+
+test("YAML server.tokenEnv renames the variable the token is read from", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "weatherping-config-"));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, "config.yaml");
+  await writeFile(path, "server: { tokenEnv: E2E_MCP_TOKEN }\n", "utf8");
+  assert.equal((await loadConfig(path, { E2E_MCP_TOKEN: "renamed" })).server.token, "renamed");
+  assert.equal((await loadConfig(path, { WEATHERPING_MCP_TOKEN: "default" })).server.token, undefined);
+  assert.equal((await loadConfig(path, {}, { token: "explicit" })).server.token, "explicit");
 });

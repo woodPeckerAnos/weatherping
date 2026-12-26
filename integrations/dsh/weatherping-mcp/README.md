@@ -46,14 +46,11 @@ macOS 图形界面直接启动的 DSH 不一定继承 shell 环境；此时请�
 
 ## 鉴权与权限
 
-未设置 `WEATHERPING_MCP_TOKEN` 时，WeatherPing 仅应在本地回环地址监听，无需请求头。若服务启用了 Token，在 `cordis.patch.yml` 的 `config` 下添加：
+Token 只解析一次，顺序是 **插件 `config.token` → 环境变量 `WEATHERPING_MCP_TOKEN`**（变量名集中在 `packages/server/src/env.ts` 的 `ENV.mcpToken`，YAML `server.tokenEnv` 可改名）。解析出的同一个值既交给 daemon 做 Bearer 校验，也作为 `runtime.token` 回传给本 bundle 挂到 `Authorization` 头，所以服务端和客户端不会不一致。
 
-```yaml
-headers:
-  Authorization: !!js '`Bearer ${process.env.WEATHERPING_MCP_TOKEN}`'
-```
-
-不要把真实 Token 提交到仓库。DSH Host 必须能读取该环境变量。
+- 未设置 Token 时，daemon 只监听本地回环地址，不校验请求头。
+- 设置后，`/mcp`、`/v1/state`、`/v1/notifications/stream` 都要求 `Authorization: Bearer <token>`；`/healthz` 不鉴权。
+- notifier 与 UI 读同一个环境变量，所以推荐把 Token 放进 DSH Host 的环境变量，不要把明文写进 patch。
 
 如果 MCP 写操作出现 `EPERM`，请为 **WeatherPing 服务进程**设置可写的数据目录。先停止当前进程（通常按 `Ctrl+C`），再用原端口原地重启；不要在旧进程仍运行时重复执行启动命令：
 

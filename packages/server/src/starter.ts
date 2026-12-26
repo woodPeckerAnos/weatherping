@@ -1,22 +1,26 @@
 /**
- * 
  * 启动统一入口
- * 
-*/
+ *
+ * Token 只有一个真源：resolveConfig() 里 loadConfig 解析出的 config.server.token
+ * （显式 args.token > env[server.tokenEnv]，变量名见 env.ts）。
+ * daemon 用它做 Bearer 校验，runtime.token 用它发请求头，两边永远是同一个值。
+ */
 import { wireWeatherPing } from "@weatherping/app/wiring";
 import { loadConfig } from "./config.js";
 import { WeatherPingDaemon } from "./daemon.js";
+import { ENV } from "./env.js";
 import { startStdioProxy } from "./stdio-proxy.js";
 
 export interface Args {
-    config?: string;
-    host?: string;
-    port?: number;
-    /** 允许直接传完整 MCP URL（如 WEATHERPING_MCP_URL），自动推导 host/port/baseUrl */
-    mcpUrl?: string;
-    dataDir?: string;
-    token?: string;
-    env?: NodeJS.ProcessEnv;
+  config?: string;
+  host?: string;
+  port?: number;
+  /** 允许直接传完整 MCP URL（如 ENV.mcpUrl），自动推导 host/port/baseUrl */
+  mcpUrl?: string;
+  dataDir?: string;
+  /** 显式 Bearer Token；不传则回退到 env[server.tokenEnv] */
+  token?: string;
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface EnsureArgs extends Args {
@@ -51,15 +55,11 @@ export interface WeatherPingRuntime {
 */
 export async function connectWeatherPingServer(args: Args) {
     const config = await resolveConfig(args);
-    // proxy the exist server
     const env = args.env ?? process.env;
-    const defaultMcpUrl = buildEndPoint(`http://${config.server.DEFAULT_HOST}:${config.server.DEFAULT_PORT}`);
-    const url = args.mcpUrl ?? env.WEATHERPING_MCP_URL ?? defaultMcpUrl.mcpUrl;
-    const token = args.token ?? env.WEATHERPING_MCP_TOKEN;
-
-    const proxy = await startStdioProxy(url, token);
+    const url = args.mcpUrl ?? env[ENV.mcpUrl]
+        ?? buildEndPoint(`http://${config.server.DEFAULT_HOST}:${config.server.DEFAULT_PORT}`).mcpUrl;
     // 直接返回promise即可，由调用方决定何时 close
-    return proxy;
+    return startStdioProxy(url, config.server.token);
 }
 
 /* 
@@ -67,14 +67,11 @@ export async function connectWeatherPingServer(args: Args) {
     返回运行时句柄
 */
 export async function startWeatherPingServer(args: Args = {}): Promise<WeatherPingRuntime> {
-    // build config
+    // build config（token 在这里解析）
     const config = await resolveConfig(args);
 
-    // get token
-    const _token = args.token ?? (args.env ?? process.env).WEATHERPING_MCP_TOKEN;
-
-    // start deaemon
-    const daemon = await WeatherPingDaemon.start(config, config.server.tokenEnv ? { [config.server.tokenEnv]: _token } : undefined);
+    // start daemon：必须传完整 env，其余 source / webhook / ingest 的 token 仍从 env 读取
+    const daemon = await WeatherPingDaemon.start(config, { env: args.env ?? process.env });
 
     // daemon address
     const addr = daemon.address();
@@ -142,10 +139,10 @@ export async function startWeatherPingServer(args: Args = {}): Promise<WeatherPi
     };
 
     // 同时解决 readonly 和 ? 严格模式，创建一个新对象
-    if (_token) {
+    if (config.server.token) {
         runtime = {
             ...runtime,
-            token: _token
+            token: config.server.token
         };
     }
 
@@ -195,10 +192,9 @@ export async function ensureWeatherPingServer(ensureArgs: EnsureArgs = {}): Prom
     // 准备参数
     const env = ensureArgs.env ?? process.env;
 
-    // 1. 只有在显式传了 mcpUrl，或未传 opts.host/port 但环境里有 WEATHERPING_MCP_URL 时才解析 URL
+    // 1. 只有在显式传了 mcpUrl，或未传 opts.host/port 但环境里有 ENV.mcpUrl 时才解析 URL
     const hasExplicitHostPort = ensureArgs.host !== undefined || ensureArgs.port !== undefined;
-    const rawMcpUrl = ensureArgs.mcpUrl ?? (!hasExplicitHostPort ? env.WEATHERPING_MCP_URL : undefined);
-    const token = ensureArgs.token ?? env.WEATHERPING_MCP_TOKEN;
+    const rawMcpUrl = ensureArgs.mcpUrl ?? (!hasExplicitHostPort ? env[ENV.mcpUrl] : undefined);
     const probeTimeoutMs = ensureArgs.probeTimeoutMs ?? 0.4 * 1000;
 
     let effectiveArgs = { ...ensureArgs };
@@ -213,6 +209,8 @@ export async function ensureWeatherPingServer(ensureArgs: EnsureArgs = {}): Prom
         // 因为这种情况下探活成功影响因素非常多，且难以控制
         // 直接启动本机服务取代远程服务，明显违背UX
         if (!isClientLocal(url.hostname)) {
+            // 远程 daemon 不读本机 YAML，token 只按默认变量名解析
+            const token = ensureArgs.token ?? env[ENV.mcpToken];
             const endPoint = buildEndPoint(url.origin);
             if (await isDaemonAlive(endPoint.healthUrl, probeTimeoutMs)) {
                 // 远程服务存活，直接返回运行时副本，不可控制服务关闭
@@ -243,7 +241,7 @@ export async function ensureWeatherPingServer(ensureArgs: EnsureArgs = {}): Prom
     // 流转到此处的 target 信息，都是本机的
     // 0. 获取一下config, 和 start、connect 等方法的目标配置一致
     const config = await resolveConfig(effectiveArgs);
-    const { host, port } = config.server;
+    const { host, port, token } = config.server;
 
     const endPoint = buildEndPoint(`http://${toClientHost(host)}:${port}`);
 
@@ -270,13 +268,15 @@ async function resolveConfig(args: Args) {
     const {
         host,
         port,
-        dataDir
+        dataDir,
+        token
     } = args;
 
-    return await loadConfig(args.config, (args.env ?? process.env), {
+    return loadConfig(args.config, args.env ?? process.env, {
         ...(dataDir ? { dataDir: dataDir } : {}),
         ...(host ? { host } : {}),
-        ...(port !== undefined ? { port, } : {})
+        ...(port !== undefined ? { port } : {}),
+        ...(token ? { token } : {})
     });
 }
 

@@ -10,7 +10,7 @@
   "scripts": {
     "build": "node integrations/dsh/weatherping-ui/scripts/build.mjs && tsc -b",
     "typecheck": "tsc -b --pretty false && tsc -p e2e/tsconfig.json --pretty false",
-    "depcheck": "dependency-cruiser packages --config .dependency-cruiser.mjs && node scripts/check-core-purity.mjs",
+    "depcheck": "dependency-cruiser packages --config .dependency-cruiser.mjs && node scripts/check-core-purity.mjs && tsx scripts/check-env-names.mjs",
     "test": "pnpm --recursive test",
     "test:dsh": "node --test integrations/dsh/weatherping-notifier/test/*.test.js",
     "test:ui": "node --test integrations/dsh/weatherping-ui/test/*.test.js && node --check integrations/dsh/weatherping-ui/client.js && node --check integrations/dsh/weatherping-ui/index.js",

@@ -1,16 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { NotificationBridge } from './lib/bridge.js';
+import { DSH_SESSION_ENV, MCP_TOKEN_ENV, defaultNotificationsUrl } from './lib/config.js';
 
 export const name = 'weatherping-notifier';
 
 /** Host-only DSH bridge: desktop by default, explicit Agent delivery on request. */
 export function apply(ctx, config = {}) {
   ctx.effect(() => {
-    const sessionId = typeof config.sessionId === 'string' ? config.sessionId.trim() : '';
+    const sessionId = (typeof config.sessionId === 'string' ? config.sessionId : process.env[DSH_SESSION_ENV] ?? '').trim();
     const sessions = sessionId ? ctx.get('sessionController') : undefined;
-    const tokenEnv = typeof config.tokenEnv === 'string' ? config.tokenEnv : 'WEATHERPING_MCP_TOKEN';
+    const tokenEnv = typeof config.tokenEnv === 'string' ? config.tokenEnv : MCP_TOKEN_ENV;
     const bridge = new NotificationBridge({
-      endpoint: config.endpoint,
+      endpoint: config.endpoint ?? defaultNotificationsUrl(),
       token: tokenEnv ? process.env[tokenEnv] : undefined,
       desktop: config.desktop,
       reconnectDelayMs: config.reconnectDelayMs,

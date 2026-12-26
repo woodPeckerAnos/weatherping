@@ -1,0 +1,53 @@
+{
+  "description": "WeatherPing 环境变量名契约（唯一真源）。改名或新增只改这里，再同步各 consumer 的常量文件；scripts/check-env-names.mjs 会校验一致性，并禁止在其它源码里出现 WEATHERPING_* 字面量。",
+  "names": {
+    "mcpToken": "WEATHERPING_MCP_TOKEN",
+    "mcpUrl": "WEATHERPING_MCP_URL",
+    "eventsUrl": "WEATHERPING_EVENTS_URL",
+    "dshSession": "WEATHERPING_DSH_SESSION_ID",
+    "host": "WEATHERPING_HOST",
+    "port": "WEATHERPING_PORT",
+    "dataDir": "WEATHERPING_DATA_DIR",
+    "latitude": "WEATHERPING_LATITUDE",
+    "longitude": "WEATHERPING_LONGITUDE",
+    "timeZone": "WEATHERPING_TIME_ZONE",
+    "locationName": "WEATHERPING_LOCATION_NAME",
+    "caiyunToken": "WEATHERPING_CAIYUN_TOKEN",
+    "homeRainToken": "WEATHERPING_HOME_RAIN_TOKEN",
+    "webhookUrl": "WEATHERPING_WEBHOOK_URL",
+    "webhookToken": "WEATHERPING_WEBHOOK_TOKEN"
+  },
+  "consumers": {
+    "server": {
+      "module": "packages/server/src/env.ts",
+      "export": "ENV",
+      "uses": [
+        "mcpToken", "mcpUrl", "host", "port", "dataDir",
+        "latitude", "longitude", "timeZone", "locationName",
+        "caiyunToken", "homeRainToken", "webhookUrl", "webhookToken"
+      ]
+    },
+    "notifier": {
+      "module": "integrations/dsh/weatherping-notifier/lib/config.js",
+      "exports": {
+        "MCP_URL_ENV": "mcpUrl",
+        "EVENTS_URL_ENV": "eventsUrl",
+        "MCP_TOKEN_ENV": "mcpToken",
+        "DSH_SESSION_ENV": "dshSession"
+      }
+    },
+    "ui": {
+      "module": "integrations/dsh/weatherping-ui/lib/daemon.js",
+      "exports": {
+        "MCP_URL_ENV": "mcpUrl",
+        "MCP_TOKEN_ENV": "mcpToken"
+      }
+    }
+  },
+  "literalExceptions": [
+    {
+      "path": "integrations/dsh/weatherping/cordis.patch.yml",
+      "reason": "旧的纯配置 bundle，未在 profile 中启用；纯 YAML 无法引用常量，保留字面量备查。"
+    }
+  ]
+}

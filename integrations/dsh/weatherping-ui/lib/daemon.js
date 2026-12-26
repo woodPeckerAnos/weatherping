@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
 export const DEFAULT_MCP_URL = 'http://127.0.0.1:8790/mcp';
+/** 本 bundle 用到的环境变量名集中在这里，patch 的 YAML 不再重复；与仓库根 env-names.json 一致，由 scripts/check-env-names.mjs 校验。 */
+export const MCP_URL_ENV = 'WEATHERPING_MCP_URL';
+export const MCP_TOKEN_ENV = 'WEATHERPING_MCP_TOKEN';
 
 /** One environment variable is the source of truth for every local channel. */
 export function daemonBaseUrl(mcpUrl = DEFAULT_MCP_URL) {
@@ -15,11 +18,11 @@ export function daemonBaseUrl(mcpUrl = DEFAULT_MCP_URL) {
 export function resolveDaemonConfig(config = {}, env = process.env) {
   const configuredUrl = typeof config.mcpUrl === 'string' && config.mcpUrl ? config.mcpUrl : undefined;
   const configuredToken = typeof config.token === 'string' ? config.token : undefined;
-  const mcpUrl = configuredUrl ?? env.WEATHERPING_MCP_URL ?? DEFAULT_MCP_URL;
+  const mcpUrl = configuredUrl ?? env[MCP_URL_ENV] ?? DEFAULT_MCP_URL;
   return {
     mcpUrl,
     baseUrl: daemonBaseUrl(mcpUrl),
-    token: configuredToken ?? env.WEATHERPING_MCP_TOKEN ?? '',
+    token: configuredToken ?? env[MCP_TOKEN_ENV] ?? '',
   };
 }
 

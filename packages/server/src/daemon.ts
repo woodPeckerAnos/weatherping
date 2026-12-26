@@ -69,7 +69,8 @@ async function bodyJson(request: IncomingMessage, limit = 1_048_576): Promise<un
 }
 
 function bearerAllowed(request: IncomingMessage, token: string): boolean {
-  const supplied = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
+  // Scheme 大小写不敏感（RFC 7235），token 本身按原样比较。
+  const supplied = request.headers.authorization?.replace(/^Bearer\s+/i, "") ?? "";
   const expectedHash = createHash("sha256").update(token).digest();
   const suppliedHash = createHash("sha256").update(supplied).digest();
   return supplied.length > 0 && timingSafeEqual(expectedHash, suppliedHash);
@@ -123,7 +124,8 @@ export class WeatherPingDaemon {
       unsubscribeIngest.push(unsubscribe);
     }
     const limiter = new RateLimiter(config.server.ingestRatePerMinute);
-    const mcpToken = config.server.tokenEnv ? env[config.server.tokenEnv] : undefined;
+    // Token 已在 loadConfig 解析（显式覆盖 > env[tokenEnv]），这里不再读环境变量。
+    const mcpToken = config.server.token;
     const notificationStreams = new Set<ServerResponse>();
 
     const http = createServer(async (request, response) => {

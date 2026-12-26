@@ -5,11 +5,15 @@ import { VARIABLE_IDS, zonedParts } from "@weatherping/core";
 import type { LocationConfig, SourceConfig, VariableId } from "@weatherping/core";
 import type { StaticServiceConfig, StorageConfig, WebhookConfig } from "@weatherping/app/wiring";
 import YAML from "yaml";
+import { ENV } from "./env.js";
 
 export interface ServerConfig {
   readonly host: string;
   readonly port: number;
+  /** 存放 token 的环境变量名；YAML `server.tokenEnv` 可改，默认 ENV.mcpToken */
   readonly tokenEnv?: string;
+  /** 实际生效的 Bearer Token（显式覆盖 > env[tokenEnv]）；daemon 校验与客户端请求头共用这一个值 */
+  readonly token?: string;
   readonly ingestRatePerMinute: number;
   readonly DEFAULT_HOST: string;
   readonly DEFAULT_PORT: number;
@@ -25,16 +29,20 @@ export interface ConfigOverrides {
   readonly dataDir?: string;
   readonly host?: string;
   readonly port?: number;
+  /** 显式 token；优先于 env[server.tokenEnv] */
+  readonly token?: string;
 }
 
 type SourceOverride = Partial<SourceConfig> & Pick<SourceConfig, "id">;
+/** YAML 只允许改这四项；token 本身只能来自显式参数或环境变量，不落文件。 */
+type FileServerConfig = Partial<Pick<ServerConfig, "host" | "port" | "tokenEnv" | "ingestRatePerMinute">>;
 interface FileConfig {
   readonly location?: LocationConfig;
   readonly storage?: Partial<StorageConfig>;
   readonly scheduler?: Partial<StaticServiceConfig["scheduler"]>;
   readonly sources?: readonly SourceOverride[];
   readonly notify?: { readonly webhooks?: readonly WebhookConfig[] };
-  readonly server?: Partial<ServerConfig>;
+  readonly server?: FileServerConfig;
   readonly rules?: unknown;
 }
 
@@ -54,18 +62,18 @@ function automaticSources(env: Readonly<Record<string, string | undefined>>): So
     id: "open-meteo", enabled: true, type: "open-meteo", kind: "api", role: "both", priority: 10,
     provides: OPEN_METEO_PROVIDES, staleAfterMinutes: 20, maxCallsPerDay: 2000
   }];
-  if (env.WEATHERPING_CAIYUN_TOKEN) {
+  if (env[ENV.caiyunToken]) {
     sources.push({
       id: "caiyun", enabled: true, type: "caiyun", kind: "api", role: "both", priority: 5,
       provides: ["temperature", "humidity", "precipitation_rate", "precipitation_probability", "wind_speed", "pressure", "visibility", "pm2_5", "pm10", "aqi_cn", "aqi_us"],
-      providesAlerts: true, staleAfterMinutes: 15, maxCallsPerDay: 400, tokenEnv: "WEATHERPING_CAIYUN_TOKEN"
+      providesAlerts: true, staleAfterMinutes: 15, maxCallsPerDay: 400, tokenEnv: ENV.caiyunToken
     });
   }
-  if (env.WEATHERPING_HOME_RAIN_TOKEN) {
+  if (env[ENV.homeRainToken]) {
     sources.push({
       id: "home-rain", enabled: true, type: "http-ingest", kind: "device", role: "observation", priority: 1,
       provides: ["is_precipitating", "precipitation_rate", "wind_speed"],
-      staleAfterMinutes: 15, tokenEnv: "WEATHERPING_HOME_RAIN_TOKEN",
+      staleAfterMinutes: 15, tokenEnv: ENV.homeRainToken,
       trustServerClock: true, observationSpanMinutes: 5, precipitationWetThreshold: 0
     });
   }
@@ -73,10 +81,11 @@ function automaticSources(env: Readonly<Record<string, string | undefined>>): So
 }
 
 function automaticWebhooks(env: Readonly<Record<string, string | undefined>>): WebhookConfig[] {
-  if (!env.WEATHERPING_WEBHOOK_URL) return [];
+  const url = env[ENV.webhookUrl];
+  if (!url) return [];
   return [{
-    id: "default", url: env.WEATHERPING_WEBHOOK_URL,
-    ...(env.WEATHERPING_WEBHOOK_TOKEN ? { tokenEnv: "WEATHERPING_WEBHOOK_TOKEN" } : {})
+    id: "default", url,
+    ...(env[ENV.webhookToken] ? { tokenEnv: ENV.webhookToken } : {})
   }];
 }
 
@@ -134,16 +143,17 @@ export async function loadConfig(
   if (raw?.rules !== undefined) throw new TypeError("config.rules has been removed; use weatherping_rule_upsert instead");
   const file = raw ?? {};
   const locationEnvironment = [
-    env.WEATHERPING_LATITUDE, env.WEATHERPING_LONGITUDE, env.WEATHERPING_TIME_ZONE
+    env[ENV.latitude], env[ENV.longitude], env[ENV.timeZone]
   ];
   if (locationEnvironment.some((value) => value !== undefined && value !== "") &&
       locationEnvironment.some((value) => value === undefined || value === "")) {
-    throw new TypeError("WEATHERPING_LATITUDE, WEATHERPING_LONGITUDE and WEATHERPING_TIME_ZONE must be provided together");
+    throw new TypeError(`${ENV.latitude}, ${ENV.longitude} and ${ENV.timeZone} must be provided together`);
   }
+  const environmentLocationName = env[ENV.locationName];
   const environmentLocation: LocationConfig | undefined = locationEnvironment.every((value) => value) ? {
-    latitude: Number(env.WEATHERPING_LATITUDE), longitude: Number(env.WEATHERPING_LONGITUDE),
-    timeZone: env.WEATHERPING_TIME_ZONE!,
-    ...(env.WEATHERPING_LOCATION_NAME ? { name: env.WEATHERPING_LOCATION_NAME } : {})
+    latitude: Number(env[ENV.latitude]), longitude: Number(env[ENV.longitude]),
+    timeZone: env[ENV.timeZone]!,
+    ...(environmentLocationName ? { name: environmentLocationName } : {})
   } : undefined;
   const location = environmentLocation ?? file.location;
   if (location) validateLocation(location);
@@ -154,19 +164,21 @@ export async function loadConfig(
     idlePollSeconds: file.scheduler?.idlePollSeconds ?? 300
   };
   if (scheduler.pollSeconds <= 0 || scheduler.idlePollSeconds <= 0) throw new RangeError("scheduler intervals must be positive");
-  const host = overrides.host ?? env.WEATHERPING_HOST ?? file.server?.host ?? "127.0.0.1";
-  const environmentPort = env.WEATHERPING_PORT === undefined ? undefined : Number(env.WEATHERPING_PORT);
-  const port = validPort(overrides.port ?? environmentPort ?? file.server?.port ?? 8790);
-  const tokenEnv = file.server?.tokenEnv ?? "WEATHERPING_MCP_TOKEN";
-  const mcpToken = tokenEnv ? env[tokenEnv] : undefined;
-  if (!mcpToken && !["127.0.0.1", "localhost", "::1"].includes(host)) {
-    throw new Error("a non-loopback server.host requires WEATHERPING_MCP_TOKEN");
+  const host = overrides.host ?? env[ENV.host] ?? file.server?.host ?? DEFAULT_HOST;
+  const environmentPort = env[ENV.port] === undefined ? undefined : Number(env[ENV.port]);
+  const port = validPort(overrides.port ?? environmentPort ?? file.server?.port ?? DEFAULT_PORT);
+  // Token 的唯一解析点：显式覆盖 > 环境变量。之后 daemon 校验、runtime.token、客户端请求头都取这一个值。
+  const tokenEnv = file.server?.tokenEnv ?? ENV.mcpToken;
+  const token = overrides.token ?? (tokenEnv ? env[tokenEnv] : undefined);
+  if (!token && !["127.0.0.1", "localhost", "::1"].includes(host)) {
+    throw new Error(`a non-loopback server.host requires ${tokenEnv || "server.tokenEnv"}`);
   }
   const baseDirectory = configPath ? dirname(configPath) : process.cwd();
+  const environmentDataDir = env[ENV.dataDir];
   const configuredDataDir = overrides.dataDir !== undefined
     ? { value: overrides.dataDir, base: process.cwd() }
-    : env.WEATHERPING_DATA_DIR !== undefined
-      ? { value: env.WEATHERPING_DATA_DIR, base: process.cwd() }
+    : environmentDataDir !== undefined
+      ? { value: environmentDataDir, base: process.cwd() }
       : file.storage?.dataDir !== undefined
         ? { value: file.storage.dataDir, base: baseDirectory }
         : undefined;
@@ -186,7 +198,7 @@ export async function loadConfig(
       storage: { dataDir }
     },
     server: {
-      host, port, ...(tokenEnv ? { tokenEnv } : {}), ingestRatePerMinute,
+      host, port, ...(tokenEnv ? { tokenEnv } : {}), ...(token ? { token } : {}), ingestRatePerMinute,
       DEFAULT_HOST, DEFAULT_PORT,
     },
     configPath

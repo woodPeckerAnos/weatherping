@@ -1,9 +1,8 @@
 - insert:
     - id: weatherping-ui
       name: '@local/weatherping-ui'
-      config:
-        mcpUrl: !!js 'process.env.WEATHERPING_MCP_URL ?? "http://127.0.0.1:8790/mcp"'
-        token: !!js 'process.env.WEATHERPING_MCP_TOKEN ?? ""'
+      # mcpUrl / token 省略时，由 lib/daemon.js 的常量从环境变量推导。
+      config: {}
     - id: preset-weatherping
       name: '@deepseek-ai/dsh-agent-preset'
       config:

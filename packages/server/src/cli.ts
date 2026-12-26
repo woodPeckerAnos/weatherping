@@ -29,9 +29,6 @@ async function main(): Promise<void> {
   if (argument(args, "--data-dir") !== undefined) {
     structuredArgs.dataDir = argument(args, "--data-dir")!
   }
-  if (process.env.WEATHERPING_MCP_TOKEN) {
-    structuredArgs.token = process.env.WEATHERPING_MCP_TOKEN
-  }
   if (argument(args, "--port") !== undefined) {
     structuredArgs.port = Number(argument(args, "--port"));
   }

@@ -1,5 +1,5 @@
 - insert:
     - id: weatherping-mcp
       name: './index.js'
-      config:
-        token: !!js 'process.env.WEATHERPING_MCP_TOKEN'   # 可省略；不写时 index.js 走 env 兜底
+      # token 可选：显式值优先；省略时由 @weatherping/server 按 ENV.mcpToken 从环境变量读取。
+      config: {}
