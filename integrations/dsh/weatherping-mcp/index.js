@@ -1,40 +1,58 @@
 /**
- * 薄薄的一层服务启动层：确保 daemon 存在，然后把 DSH 的 MCP 客户端挂上去。
+ * 在 DSH 进程内拥有 WeatherPing daemon：DSH 启动即启动，DSH 关闭或本插件卸载即关闭，
+ * 不留任何后台进程。
  *
- * Token 不在这里约定变量名：`config.token` 有值就用它，否则由
- * `@weatherping/server` 按自己的 ENV.mcpToken 从 process.env 读取。
- * 无论哪种，daemon 校验和下面的 Authorization 头用的是同一个 runtime.token。
+ * 这里只依赖 `@weatherping/server`。DSH 自带包（例如 dsh-mcp-client）无法从 bundle 路径解析，
+ * 所以 MCP 客户端仍由 cordis.patch.yml 里的纯配置行挂载；那一行通过 `inject` 等待本插件提供的
+ * `weatherpingRuntime` 服务，再从该服务读取地址与鉴权头，因此连到的一定是这里拉起的 daemon。
  */
-import mcpClient from '@deepseek-ai/dsh-mcp-client';
 import { ensureWeatherPingServer } from '@weatherping/server';
 
-export const name = 'weatherping-mcp';
+export const name = 'weatherping-daemon';
 
-const SERVER_NAME = 'weatherping';
-const STARTUP_TIMEOUT_MS = 10_000;
+const describe = (error) => (error instanceof Error ? error.message : String(error));
+
+/** 暴露给同 bundle 其它行的连接事实；不暴露 token 明文，只给可直接使用的请求头。 */
+function runtimeFacts(runtime) {
+  return {
+    baseUrl: runtime.baseUrl,
+    mcpUrl: runtime.mcpUrl,
+    notificationsUrl: runtime.notificationsUrl,
+    stateUrl: runtime.stateUrl,
+    healthUrl: runtime.healthUrl,
+    owned: runtime.owned,
+    headers: runtime.token ? { Authorization: `Bearer ${runtime.token}` } : {},
+  };
+}
 
 export function apply(ctx, config = {}) {
   const token = typeof config.token === 'string' && config.token ? config.token : undefined;
+  // 日志只是尽力而为：未声明 inject 时访问 ctx.logger 可能抛错，不能因此产生未处理拒绝
+  const log = (level, message) => {
+    try { ctx.logger?.[level]?.(message); } catch { /* logger 不可用 */ }
+  };
 
-  ctx.effect(async () => {
-    // 1. 探活 / 必要时在进程内拉起 daemon。只传 env 和 token，不传 mcpUrl：
-    //    地址由 server 层从环境变量或默认值推导，避免多处约定变量名。
-    const runtime = await ensureWeatherPingServer({ token, env: process.env });
+  ctx.effect(() => {
+    let runtime;
+    let disposed = false;
 
-    // 2. 服务就绪后挂载 dsh-mcp-client；回环免鉴权时 runtime.token 为 undefined，不发 Authorization。
-    const clientFork = ctx.plugin(mcpClient, {
-      serverName: SERVER_NAME,
-      transport: 'streamable-http',
-      url: runtime.mcpUrl,
-      ...(runtime.token ? { headers: { Authorization: `Bearer ${runtime.token}` } } : {}),
-      failOnStartupError: true,
-      startupTimeoutMs: STARTUP_TIMEOUT_MS,
+    // 探活；没有已运行的 daemon 就在本进程内拉起一个
+    const starting = ensureWeatherPingServer({ token, env: process.env });
+    starting.then((ready) => {
+      if (disposed) return; // 清理函数会等 starting 并负责关闭
+      runtime = ready;
+      ctx.provide('weatherpingRuntime', runtimeFacts(ready));
+    }).catch((error) => {
+      // 启动失败时不提供服务：MCP 客户端行保持未激活，notifier / UI 会继续重试
+      log('error', `WeatherPing daemon 启动失败：${describe(error)}`);
     });
 
-    // 3. 返回清理函数；复用外部 daemon 时 runtime.close() 是安全的 no-op。
-    return async () => {
-      await clientFork.dispose();
-      await runtime.close();
+    return () => {
+      disposed = true;
+      // 仍在启动时先等它起来再关；关闭失败只记日志，不能让插件卸载失败
+      Promise.resolve(runtime ?? starting)
+        .then((ready) => ready.close(), () => undefined)
+        .catch((error) => log('warn', `WeatherPing daemon 关闭失败：${describe(error)}`));
     };
-  });
+  }, 'weatherping: in-process daemon');
 }

@@ -40,7 +40,7 @@ daemon 提供 `GET /v1/notifications/stream` SSE 通知流；启用 MCP Token �
 node packages/server/dist/cli.js stdio-proxy --url http://127.0.0.1:8790/mcp
 ```
 
-DeepSeek Harness 可直接安装项目内的纯配置 bundle：[integrations/dsh/weatherping-mcp](integrations/dsh/weatherping-mcp/README.md)。它通过 Streamable HTTP 连接已经运行的 daemon，不会启动第二个服务进程。MCP、天气球 UI 与 notifier 统一由 `WEATHERPING_MCP_URL` 推导 daemon 地址，默认 `http://127.0.0.1:8790/mcp`。
+DeepSeek Harness 可直接安装项目内的 bundle：[integrations/dsh/weatherping-mcp](integrations/dsh/weatherping-mcp/README.md)。它把 daemon 运行在 DSH 进程内（DSH 启动即启动、关闭即停止），MCP 客户端通过插件提供的 `weatherpingRuntime` 服务连接它；该地址上已有外部 daemon 时会复用而不接管。天气球 UI 与 notifier 仍由 `WEATHERPING_MCP_URL` 推导 daemon 地址，默认 `http://127.0.0.1:8790/mcp`。
 
 动态天气球位于 [integrations/dsh/weatherping-ui](integrations/dsh/weatherping-ui/README.md)：默认 44px 纯球态、6 秒预警胶囊、拖拽吸边、304px 极简控制浮层，以及仅挂载 weatherping 工具的独立天气 Session。DSH 页面的 CSP 为 `connect-src 'self'`，桌面端页面源为 `dsh-app://app`，因此 UI 的 Host 半在 `/api/weatherping/*` 注册仅 owner 可达的精确路由，由 Host 代为访问 daemon；Bearer Token 只留在 Host，不进入浏览器。UI 常态只消费这条同源 SSE，不轮询 MCP；只有用户显式切换规则/启用预设才经 Host 调用一次 MCP 工具，只有发送天气会话消息才消耗模型 Token。
 

@@ -1,28 +1,24 @@
 # WeatherPing DSH MCP bundle
 
-这个纯配置 bundle 将 DSH 连接到**已经运行**的 WeatherPing daemon，不会启动第二个服务进程，也不需要加入 pnpm workspace。
+这个 bundle 让 WeatherPing daemon **运行在 DSH 进程内**：DSH 启动时拉起，DSH 关闭或停用本 bundle 时关闭，不留后台进程。
 
-## 启动服务
+## 结构
 
-默认地址为 `http://127.0.0.1:8790/mcp`：
+`cordis.patch.yml` 插入两行：
 
-```bash
-pnpm weatherping serve
-```
+| 行 | 作用 |
+| --- | --- |
+| `weatherping-daemon`（`./index.js`） | Host 插件：探活或在本进程内拉起 daemon，并提供 `weatherpingRuntime` 服务（地址与鉴权头） |
+| `weatherping-mcp`（`@deepseek-ai/dsh-mcp-client`） | MCP 客户端：`inject: [weatherpingRuntime]`，等服务就绪后从该服务读取 `url` 与 `headers` |
 
-若服务已经运行，不要重复启动。可通过以下命令检查：
+分成两行是因为 DSH 自带包只能由 Loader 解析，bundle 自己的 JS 不能裸导入它们。
 
-```bash
-curl -fsS http://127.0.0.1:8790/healthz
-```
+## 运行行为
 
-需要更换地址时，在启动 DSH Host 前设置 `WEATHERPING_MCP_URL`。天气球 UI 与 notifier 也使用这个变量。例如：
-
-```bash
-export WEATHERPING_MCP_URL=http://127.0.0.1:8790/mcp
-```
-
-macOS 图形界面直接启动的 DSH 不一定继承 shell 环境；此时请修改 bundle 中的默认 URL，或从具有该环境变量的环境启动 DSH。
+- 默认地址 `http://127.0.0.1:8790/mcp`；`WEATHERPING_MCP_URL`、`WEATHERPING_HOST`、`WEATHERPING_PORT` 可改（变量名见仓库根 `env-names.json`）。
+- 该地址上已有外部 daemon 时复用它，关闭 DSH 不会结束它。
+- 没有则在 DSH 进程内启动；启动失败只写一条 Host 日志，MCP 行保持未激活，notifier / UI 会继续重试。
+- 数据目录默认 `~/.weatherping`，可用 `WEATHERPING_DATA_DIR` 覆盖。
 
 ## 安装与验证
 
@@ -42,26 +38,16 @@ macOS 图形界面直接启动的 DSH 不一定继承 shell 环境；此时请�
 
 ## 桌面主动通知
 
-本 bundle 只提供 MCP 工具和资源连接，不负责桌面弹窗。需要 macOS/Windows 系统通知时，请同时安装同级的 [weatherping-notifier](../weatherping-notifier/README.md)；它通过 daemon 的本地通知事件流工作，无需 Webhook。安装后可用本 bundle 的 `weatherping_test_notify` 发送测试消息，并以实际看到系统弹窗为确认依据。
+本 bundle 提供 MCP 工具和资源连接，不负责桌面弹窗。需要 macOS/Windows 系统通知时，请同时安装同级的 [weatherping-notifier](../weatherping-notifier/README.md)；它通过 daemon 的本地通知事件流工作，无需 Webhook。安装后可用本 bundle 的 `weatherping_test_notify` 发送测试消息，并以实际看到系统弹窗为确认依据。
 
 ## 鉴权与权限
 
-Token 只解析一次，顺序是 **插件 `config.token` → 环境变量 `WEATHERPING_MCP_TOKEN`**（变量名集中在 `packages/server/src/env.ts` 的 `ENV.mcpToken`，YAML `server.tokenEnv` 可改名）。解析出的同一个值既交给 daemon 做 Bearer 校验，也作为 `runtime.token` 回传给本 bundle 挂到 `Authorization` 头，所以服务端和客户端不会不一致。
+Token 由 `@weatherping/server` 解析一次，顺序是 **`weatherping-daemon` 行的 `config.token` → 环境变量 `WEATHERPING_MCP_TOKEN`**。解析出的同一个值既交给 daemon 做 Bearer 校验，也通过 `weatherpingRuntime` 交给 MCP 客户端行作为 `Authorization` 头，所以服务端和客户端不会不一致。
 
 - 未设置 Token 时，daemon 只监听本地回环地址，不校验请求头。
 - 设置后，`/mcp`、`/v1/state`、`/v1/notifications/stream` 都要求 `Authorization: Bearer <token>`；`/healthz` 不鉴权。
-- notifier 与 UI 读同一个环境变量，所以推荐把 Token 放进 DSH Host 的环境变量，不要把明文写进 patch。
+- notifier 与 UI 只读环境变量，所以推荐把 Token 放进 DSH Host 的环境变量，不要把明文写进 patch。macOS 图形界面直接启动的 DSH 不一定继承 shell 环境，需要 `launchctl setenv` 或从带该变量的 shell 启动。
 
-如果 MCP 写操作出现 `EPERM`，请为 **WeatherPing 服务进程**设置可写的数据目录。先停止当前进程（通常按 `Ctrl+C`），再用原端口原地重启；不要在旧进程仍运行时重复执行启动命令：
+如果 MCP 写操作出现 `EPERM`，说明 DSH 进程对数据目录没有写权限；给 DSH 进程设置可写的 `WEATHERPING_DATA_DIR` 后重启 DSH。
 
-```bash
-pnpm weatherping serve --data-dir /absolute/writable/path
-```
-
-确认新进程健康后再继续调试：
-
-```bash
-curl -fsS http://127.0.0.1:8790/healthz
-```
-
-停用 bundle 只会移除 DSH 中的 MCP 工具和资源连接，不会停止 WeatherPing，也不会删除 `snapshot.json`。
+停用 bundle 会同时停止进程内的 daemon、移除 MCP 工具和资源连接；不会删除 `snapshot.json`，重新启用后地点、规则和状态会恢复。外部 daemon 不受影响。

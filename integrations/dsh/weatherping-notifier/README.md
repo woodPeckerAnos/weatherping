@@ -1,19 +1,12 @@
 # WeatherPing DSH 桌面通知
 
-这个 Host-only bundle 把**已经运行**的 WeatherPing daemon 通知推送到 macOS/Windows 系统桌面。它与 `weatherping-mcp` 可以并存：MCP bundle 负责助手的查询和规则操作，本 bundle 只负责通知派发，不创建第二个天气服务，也不请求天气 API。
+这个 Host-only bundle 把 WeatherPing daemon 的通知推送到 macOS/Windows 系统桌面。它与 `weatherping-mcp` 可以并存：MCP bundle 在 DSH 进程内运行 daemon 并负责助手的查询和规则操作，本 bundle 只负责通知派发，不创建第二个天气服务，也不请求天气 API。
 
 ## 启动与安装
 
-先构建并原地重启现有 daemon，使其提供通知事件流：
+daemon 由 `weatherping-mcp` bundle 随 DSH 启动，不需要单独执行 `pnpm weatherping serve`。只有当你要把通知桥连到 DSH 之外的独立 daemon 时，才需要自己启动一个；同一端口不要重复启动。
 
-```bash
-pnpm build
-pnpm weatherping serve
-```
-
-如果旧进程仍在运行，先按 `Ctrl+C` 停掉它，再执行启动命令；不要在同一端口重复启动。地点、规则和状态会从原来的 `snapshot.json` 恢复。
-
-然后在 DSH 中打开 **Plugins → Add plugin**，选择本目录。默认连接：
+在 DSH 中打开 **Plugins → Add plugin**，选择本目录。默认连接：
 
 ```text
 http://127.0.0.1:8790/v1/notifications/stream
