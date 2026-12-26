@@ -11,6 +11,10 @@
   },
   "dependencies": {
     "@weatherping/core": "workspace:*"
+  },
+  "publishConfig": {
+    "directory": "dist",
+    "linkDirectory": true
   }
 }
 

@@ -9,7 +9,8 @@
   },
   "exports": {
     "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg"
+    "./icon": "./icon.svg",
+    ".": "./index.js"
   },
   "files": [
     "cordis.patch.yml",
@@ -21,5 +22,8 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "dependencies": {
+    "@weatherping/server": "^1.0.0"
   }
 }

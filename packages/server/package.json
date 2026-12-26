@@ -17,6 +17,10 @@
     "@weatherping/core": "workspace:*",
     "yaml": "^2.8.2",
     "zod": "^3.25.76"
+  },
+  "publishConfig": {
+    "directory": "dist",
+    "linkDirectory": true
   }
 }
 

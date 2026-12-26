@@ -1,10 +1,5 @@
 - insert:
     - id: weatherping-mcp
-      name: '@deepseek-ai/dsh-mcp-client'
+      name: './index.js'
       config:
-        serverName: weatherping
-        transport: streamable-http
-        # Shared with the notifier and UI; this connects to an existing daemon.
-        url: !!js 'process.env.WEATHERPING_MCP_URL ?? "http://127.0.0.1:8790/mcp"'
-        failOnStartupError: true
-        startupTimeoutMs: 10000
+        token: !!js 'process.env.WEATHERPING_MCP_TOKEN'   # 可省略；不写时 index.js 走 env 兜底

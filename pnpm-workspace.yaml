@@ -1,4 +1,6 @@
 packages:
   - packages/*
+  - integrations/dsh/*
 allowBuilds:
   esbuild: true
+linkWorkspacePackages: true

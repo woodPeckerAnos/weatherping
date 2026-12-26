@@ -11,6 +11,8 @@ export interface ServerConfig {
   readonly port: number;
   readonly tokenEnv?: string;
   readonly ingestRatePerMinute: number;
+  readonly DEFAULT_HOST: string;
+  readonly DEFAULT_PORT: number;
 }
 
 export interface LoadedConfig {
@@ -42,6 +44,10 @@ const OPEN_METEO_PROVIDES = [
   "cloud_cover", "wind_speed", "wind_gust", "wind_direction", "pressure", "visibility",
   "uv_index", "weather_code", "is_day", "aqi_eu", "aqi_us", "pm2_5", "pm10", "o3", "no2", "so2", "co"
 ] as const;
+
+// 纯静态内建默认值（只改这一处，全仓同步）
+export const DEFAULT_HOST = "127.0.0.1";
+export const DEFAULT_PORT = 8790; // 或统一用 README 的 8787
 
 function automaticSources(env: Readonly<Record<string, string | undefined>>): SourceConfig[] {
   const sources: SourceConfig[] = [{
@@ -180,7 +186,8 @@ export async function loadConfig(
       storage: { dataDir }
     },
     server: {
-      host, port, ...(tokenEnv ? { tokenEnv } : {}), ingestRatePerMinute
+      host, port, ...(tokenEnv ? { tokenEnv } : {}), ingestRatePerMinute,
+      DEFAULT_HOST, DEFAULT_PORT,
     },
     configPath
   };

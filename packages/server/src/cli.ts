@@ -1,8 +1,11 @@
 #!/usr/bin/env node
-import { wireWeatherPing } from "@weatherping/app/wiring";
-import { loadConfig } from "./config.js";
-import { WeatherPingDaemon } from "./daemon.js";
-import { startStdioProxy } from "./stdio-proxy.js";
+import {
+  connectWeatherPingServer,
+  startWeatherPingServer,
+  evaluateWeatherPingServer,
+  tickWeatherPingServer,
+  type Args
+} from './starter.js'
 
 function argument(args: readonly string[], name: string): string | undefined {
   const index = args.indexOf(name);
@@ -11,54 +14,59 @@ function argument(args: readonly string[], name: string): string | undefined {
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
+
+  // formate args
+  const structuredArgs: Args = {}
+  if (argument(args, "--url")) {
+    structuredArgs.mcpUrl = argument(args, "--url")!
+  }
+  if (argument(args, "--config") !== undefined) {
+    structuredArgs.config = argument(args, "--config")!
+  }
+  if (argument(args, "--host") !== undefined) {
+    structuredArgs.host = argument(args, "--host")!
+  }
+  if (argument(args, "--data-dir") !== undefined) {
+    structuredArgs.dataDir = argument(args, "--data-dir")!
+  }
+  if (process.env.WEATHERPING_MCP_TOKEN) {
+    structuredArgs.token = process.env.WEATHERPING_MCP_TOKEN
+  }
+  if (argument(args, "--port") !== undefined) {
+    structuredArgs.port = Number(argument(args, "--port"));
+  }
+  
+  // 内置
   if (command === "stdio-proxy") {
-    const url = argument(args, "--url") ?? "http://127.0.0.1:8790/mcp";
-    const token = process.env.WEATHERPING_MCP_TOKEN;
-    const proxy = await startStdioProxy(url, token);
+    const proxy = await connectWeatherPingServer(structuredArgs);
     await new Promise<void>((resolve) => {
       process.once("SIGINT", () => { void proxy.close().finally(resolve); });
       process.once("SIGTERM", () => { void proxy.close().finally(resolve); });
     });
     return;
   }
-  const path = argument(args, "--config");
+
+  // safe guard
   if (!command || !["serve", "evaluate", "tick"].includes(command)) {
     throw new TypeError("Usage: weatherping <serve|evaluate|tick> [--config <path>] [--data-dir <path>] [--host <host>] [--port <port>] | stdio-proxy --url <url>");
   }
-  const portText = argument(args, "--port");
-  const config = await loadConfig(path, process.env, {
-    ...(argument(args, "--data-dir") ? { dataDir: argument(args, "--data-dir")! } : {}),
-    ...(argument(args, "--host") ? { host: argument(args, "--host")! } : {}),
-    ...(portText !== undefined ? { port: Number(portText) } : {})
-  });
+  // 启动服务
   if (command === "serve") {
-    const daemon = await WeatherPingDaemon.start(config);
-    const address = daemon.address();
-    console.log(JSON.stringify({ event: "ready", url: `http://${address.address}:${address.port}`, mcp: `http://${address.address}:${address.port}/mcp` }));
+    const runtime = await startWeatherPingServer(structuredArgs);
     await new Promise<void>((resolve) => {
-      const shutdown = (signal: string): void => {
-        console.error(`WeatherPing received ${signal}; draining tick and HTTP requests.`);
-        const timeout = setTimeout(() => {
-          console.error("WeatherPing graceful shutdown timed out.");
-          process.exitCode = 1;
-          resolve();
-        }, 5000);
-        void daemon.stop().then(() => {
-          clearTimeout(timeout);
-          resolve();
-        });
-      };
-      process.once("SIGINT", () => shutdown("SIGINT"));
-      process.once("SIGTERM", () => shutdown("SIGTERM"));
+      process.once("SIGINT", () => { void runtime.close().finally(resolve); });
+      process.once("SIGTERM", () => { void runtime.close().finally(resolve); });
     });
-    return;
   }
-  const wired = await wireWeatherPing({ config: config.service, env: process.env });
-  try {
-    const result = command === "evaluate" ? await wired.service.evaluate() : await wired.service.tick();
+  // 试算
+  if (command === 'evaluate') {
+    const result = await evaluateWeatherPingServer(structuredArgs);
     console.log(JSON.stringify(result, null, 2));
-  } finally {
-    await wired.service.dispose();
+  }
+  // 立即执行一轮完整的评估和播报
+  if (command === "tick") {
+    const result = await tickWeatherPingServer(structuredArgs);
+    console.log(JSON.stringify(result, null, 2));
   }
 }
 

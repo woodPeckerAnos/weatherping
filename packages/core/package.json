@@ -9,6 +9,10 @@
   "scripts": {
     "typecheck": "tsc -b --pretty false",
     "test": "tsx --test src/*.test.ts"
+  },
+  "publishConfig": {
+    "directory": "dist",
+    "linkDirectory": true
   }
 }
 
