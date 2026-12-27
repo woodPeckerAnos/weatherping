@@ -6,9 +6,37 @@ import { NotificationBridge } from '../lib/bridge.js';
 import { notificationKey, SseParser } from '../lib/events.js';
 import { desktopCommand } from '../lib/desktop.js';
 import { daemonBaseUrl, notificationsUrl, resolveAuthHeaders } from '../lib/config.js';
+import { promptSession } from '../lib/session.js';
 
 const record = (ruleId = 'rain', at = '2026-12-21T07:00:00.000Z') => ({
   at, ruleId, level: 'met', title: '雨停提醒', body: '陶溪川雨停啦！', meta: {},
+});
+
+test('session prompt preserves DSH 0.3 calls and supplies the DSH 0.4 AbortSignal', async () => {
+  const request = {
+    requestId: 'weatherping-request', sessionId: 'weather-session', mode: 'queue',
+    content: [{ type: 'text', text: 'Weather alert' }],
+  };
+  const signal = new AbortController().signal;
+  const legacy = {
+    async prompt(promptRequest) {
+      assert.equal(arguments.length, 1);
+      return { promptRequest };
+    },
+  };
+  const modern = {
+    async prompt(promptRequest, promptSignal) {
+      assert.equal(arguments.length, 2);
+      promptSignal.throwIfAborted();
+      return { promptRequest, promptSignal };
+    },
+  };
+
+  const legacyResult = await promptSession(legacy, request, signal);
+  const modernResult = await promptSession(modern, request, signal);
+  assert.equal(legacyResult.promptRequest, request);
+  assert.equal(modernResult.promptRequest, request);
+  assert.equal(modernResult.promptSignal, signal);
 });
 
 test('MCP URL is the shared source of truth for notifier daemon endpoints', () => {

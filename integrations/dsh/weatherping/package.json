@@ -6,7 +6,7 @@
   "description": "All-in-one WeatherPing bundle for DeepSeek Harness: in-process daemon, MCP tools, desktop notifications, weather orb UI, and isolated weather Agent preset.",
   "icon": "./icon.svg",
   "engines": {
-    "dsh": "^0.3.0-rc.4"
+    "dsh": "^0.3.0-rc.4 || ^0.4.0-0"
   },
   "exports": {
     "./cordis.patch.yml": "./cordis.patch.yml",

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "A calm draggable WeatherPing orb, zero-token glance controls, and an isolated weather Agent session for DeepSeek Harness.",
-  "engines": { "dsh": "^0.3.0-rc.4" },
+  "engines": { "dsh": "^0.3.0-rc.4 || ^0.4.0-0" },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

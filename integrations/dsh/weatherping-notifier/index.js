@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { NotificationBridge } from './lib/bridge.js';
 import { DSH_SESSION_ENV, defaultNotificationsUrl } from './lib/config.js';
+import { promptSession } from './lib/session.js';
 
 export const name = 'weatherping-notifier';
 
@@ -22,7 +23,7 @@ export function apply(ctx, config = {}) {
       ...(sessionId ? {
         sendSession: async (notification) => {
           if (!sessions) throw new Error('DSH sessionController is unavailable');
-          await sessions.prompt({
+          const request = {
             requestId: `weatherping-${randomUUID()}`,
             sessionId,
             mode: 'queue',
@@ -30,7 +31,8 @@ export function apply(ctx, config = {}) {
               type: 'text',
               text: `[WeatherPing 主动提醒]\n${notification.title}\n${notification.body}\n\n请直接把这条天气提醒转达给用户，不要调用工具或修改规则。`,
             }],
-          });
+          };
+          await promptSession(sessions, request, bridge.controller.signal);
         },
       } : {}),
     });
