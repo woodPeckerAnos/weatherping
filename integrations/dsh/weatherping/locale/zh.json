@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "WeatherPing 天气助手",
+    "description": "WeatherPing 一体化 DSH 聚合包：在 DSH 进程内启动或复用本机 daemon，挂载 10 个天气规则与查询 MCP 工具、macOS/Windows 桌面通知、动态天气球 UI 以及独立的 WeatherPing Agent 会话。默认使用 Open-Meteo 公共天气接口获取数据（可在环境变量中配置彩云或本地硬件源），默认端口 127.0.0.1:8790；仅在配置 WEATHERPING_DSH_SESSION_ID 时才会因主动消息唤醒模型并消耗 Token。请只安装本聚合包，不要与 mcp / notifier / ui 三个原子包混装。停用本包会停止本次拉起的 daemon 并卸载相关界面与工具，不会删除已保存的规则数据。"
+  }
+}

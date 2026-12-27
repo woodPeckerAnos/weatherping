@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/weatherping-ui',
+  id: '@weatherping/dsh-ui',
   factory(require) {
     const React = require('react');
     const h = React.createElement;

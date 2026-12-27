@@ -1,7 +1,7 @@
 - insert:
     # 1) 进程内托管 daemon 并提供 weatherpingRuntime（地址与鉴权头）
     - id: weatherping-daemon
-      name: '@local/weatherping-mcp'
+      name: '@weatherping/dsh-mcp'
       config: {}
     # 2) MCP 客户端：等 weatherpingRuntime 就绪后读取 mcpUrl 与 headers
     - id: weatherping-mcp
@@ -16,7 +16,7 @@
         startupTimeoutMs: 10000
     # 3) 桌面通知：消费同一 daemon 的通知流与鉴权头
     - id: weatherping-notifier
-      name: '@local/weatherping-notifier'
+      name: '@weatherping/dsh-notifier'
       inject: [weatherpingRuntime]
       config:
         endpoint: !!js '((rt) => rt.notificationsUrl)(ctx.get("weatherpingRuntime"))'
@@ -24,7 +24,7 @@
         desktop: true
     # 4) 天气球 UI：Host 半用 mcpUrl 与 headers 代理 daemon，鉴权头不进入浏览器
     - id: weatherping-ui
-      name: '@local/weatherping-ui'
+      name: '@weatherping/dsh-ui'
       inject: [weatherpingRuntime]
       config:
         mcpUrl: !!js '((rt) => rt.mcpUrl)(ctx.get("weatherpingRuntime"))'

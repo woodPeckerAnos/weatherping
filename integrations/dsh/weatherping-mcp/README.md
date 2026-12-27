@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="icon.svg" width="52" height="52" alt="@local/weatherping-mcp" />
+<img src="icon.svg" width="52" height="52" alt="@weatherping/dsh-mcp" />
 
-# @local/weatherping-mcp
+# @weatherping/dsh-mcp
 
 **Daemon 托管与 MCP Streamable HTTP 接入插件**
 
-**简体中文** · [English](README.en.md) · [根 README](../../../README.md) · [开发文档](../../../docs/DEVELOPMENT.md)
+**简体中文** · [English](README.en.md) · [根 README](https://github.com/woodPeckerAnos/weatherping/blob/main/README.md) · [开发文档](https://github.com/woodPeckerAnos/weatherping/blob/main/docs/DEVELOPMENT.md)
 
 </div>
 
@@ -18,7 +18,14 @@
 
 ## 安装
 
-先在仓库根执行 `pnpm install && pnpm build`（本包经符号链接加载 `packages/server/dist`），再通过 DSH Desktop GUI 或 `dsh plugin --profile web add <绝对路径>` 安装（勿与 `@local/weatherping` 混装）。
+**从 npm 安装（推荐）**：
+
+- **Desktop DSH**：**Plugins → Add plugin** 填入 `@weatherping/dsh-mcp`。
+- **Web / 自建 Profile**：`dsh plugin --profile web add @weatherping/dsh-mcp`（依赖的 `@weatherping/server` 会自动从 npm 安装）。
+
+**从本地源码安装**：在仓库根执行 `pnpm install && pnpm build` 后，通过 Desktop GUI 或 `dsh plugin --profile web add <本目录绝对路径>` 安装。
+
+> 本包可与 `@weatherping/dsh-notifier`、`@weatherping/dsh-ui` 搭配，但**不要与聚合包 `@weatherping/dsh` 混装**。
 
 ## 配置项（`id: weatherping-daemon`）
 
@@ -31,4 +38,4 @@
 | `config` | 未设置 | 可选 YAML 配置文件路径 |
 | `mcpUrl` | `config.mcpUrl` > `WEATHERPING_MCP_URL` > `http://<host>:<port>/mcp` | 完整 MCP 目标地址 |
 
-10 个 MCP 工具与 4 个 Resource 详情见 [开发者参考文档](../../../docs/DEVELOPMENT.md#3-mcp-工具与-resources-清单)。
+10 个 MCP 工具与 4 个 Resource 详情见 [开发者参考文档](https://github.com/woodPeckerAnos/weatherping/blob/main/docs/DEVELOPMENT.md#3-mcp-工具与-resources-清单)。

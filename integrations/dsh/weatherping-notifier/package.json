@@ -1,9 +1,24 @@
 {
-  "name": "@local/weatherping-notifier",
+  "name": "@weatherping/dsh-notifier",
   "version": "1.0.0",
-  "private": true,
   "type": "module",
   "description": "Deliver WeatherPing notifications through DSH and native macOS or Windows desktop notifications.",
+  "icon": "./icon.svg",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "weatherping",
+    "weather",
+    "notifications",
+    "plugin"
+  ],
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/woodPeckerAnos/weatherping.git",
+    "directory": "integrations/dsh/weatherping-notifier"
+  },
+  "homepage": "https://github.com/woodPeckerAnos/weatherping",
   "engines": {
     "dsh": "^0.3.0-rc.4 || ^0.4.0-0"
   },
@@ -27,5 +42,8 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

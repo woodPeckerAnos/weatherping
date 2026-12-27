@@ -1,6 +1,6 @@
 - insert:
     - id: weatherping-notifier
-      name: '@local/weatherping-notifier'
+      name: '@weatherping/dsh-notifier'
       config:
         # endpoint / tokenEnv / sessionId 省略时，由 lib/config.js 的常量从环境变量推导。
         desktop: true

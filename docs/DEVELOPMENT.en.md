@@ -75,7 +75,7 @@ Writes `retry: 2000` on connect and `: keep-alive` comments every `20s` (no `id:
 | `weather_snapshot` | Immediately after `ready`, then on UI state changes | `WeatherUiSnapshot` (deduplicated by `JSON.stringify`) |
 | `notification` | Live when required notifiers record a dispatch | `{ level: "forecast"\|"met"\|"service", title, body, ruleId, meta, at }` |
 
-### 2.3 DSH Host Proxy Routes (`@local/weatherping-ui`, under DSH `/api`, Owner-Only)
+### 2.3 DSH Host Proxy Routes (`@weatherping/dsh-ui`, under DSH `/api`, Owner-Only)
 
 - `GET /api/weatherping/stream`: proxies daemon SSE stream
 - `POST /api/weatherping/rule/toggle`: validates `{ id, enabled }` and invokes MCP `weatherping_rule_toggle`
@@ -131,7 +131,7 @@ Server identity: `{ name: "weatherping", version: "1.0.0" }`. No MCP prompts, re
 Verification commands (Node.js `>= 22`, `pnpm@12.18.0`):
 
 ```bash
-pnpm install        # Install deps & workspace symlinks (including packages/server/dist linkDirectory)
+pnpm install        # Install deps & workspace root symlinks (@weatherping/server resolves via exports to packages/server/dist)
 pnpm build          # Rebuild weatherping-ui/client.js + tsc -b packages/*/dist
 pnpm typecheck      # Project references + e2e typecheck
 pnpm depcheck       # dependency-cruiser + core purity + env-names.json contract
@@ -141,3 +141,14 @@ pnpm test:ui        # UI tests + syntax check on client.js / index.js
 pnpm test:e2e       # Full build + real daemon & MCP client E2E tests
 pnpm check          # Full CI gate
 ```
+
+## 5. Release Boundary & npm Publishing
+
+Five public packages are published under the `@weatherping` scope:
+
+- `@weatherping/server`: the only package published from `packages/`. Its `prepack` runs `packages/server/scripts/build-release.mjs`, which uses `tsdown` to inline the private `core` / `adapters` / `app` packages into `release-dist/`, leaving only `yaml`, `zod`, and `@modelcontextprotocol/sdk` as external npm dependencies. Local development still uses the `tsc -b` output in `dist/` (`publishConfig.linkDirectory: false` keeps workspace symlinks pointing at package roots).
+- `@weatherping/dsh`, `@weatherping/dsh-mcp`, `@weatherping/dsh-notifier`, `@weatherping/dsh-ui`: the four DSH plugin bundles, published without `private`. `workspace:*` ranges are rewritten to exact versions during pack/publish.
+
+`@weatherping/core`, `@weatherping/adapters`, and `@weatherping/app` are `private: true` and are never published by pnpm.
+
+See [RELEASING.md](RELEASING.md) (Chinese) for the full procedure.

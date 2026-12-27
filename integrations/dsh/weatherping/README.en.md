@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="icon.svg" width="52" height="52" alt="@local/weatherping" />
+<img src="icon.svg" width="52" height="52" alt="@weatherping/dsh" />
 
-# @local/weatherping
+# @weatherping/dsh
 
 **All-in-One WeatherPing Bundle for DeepSeek Harness (Recommended)**
 
-[简体中文](README.md) · **English** · [Root README](../../../README.en.md) · [Dev Docs](../../../docs/DEVELOPMENT.en.md)
+[简体中文](README.md) · **English** · [Root README](https://github.com/woodPeckerAnos/weatherping/blob/main/README.en.md) · [Dev Docs](https://github.com/woodPeckerAnos/weatherping/blob/main/docs/DEVELOPMENT.en.md)
 
 </div>
 
@@ -16,15 +16,20 @@ A pure YAML Cordis bundle (`cordis.patch.yml`) that wires the entire WeatherPing
 
 | Row `id` | Backing Package | Role |
 | :--- | :--- | :--- |
-| `weatherping-daemon` | `@local/weatherping-mcp` | Probes/reuses or runs an in-process daemon (default `:8790`), providing `weatherpingRuntime` |
+| `weatherping-daemon` | `@weatherping/dsh-mcp` | Probes/reuses or runs an in-process daemon (default `:8790`), providing `weatherpingRuntime` |
 | `weatherping-mcp` | `@deepseek-ai/dsh-mcp-client` | Connects via Streamable HTTP to `rt.mcpUrl` and registers 10 MCP tools |
-| `weatherping-notifier` | `@local/weatherping-notifier` | Consumes SSE alerts for native macOS/Windows desktop notifications |
-| `weatherping-ui` | `@local/weatherping-ui` | Renders the animated weather orb, 0-model-token popover, and flat session drawer |
+| `weatherping-notifier` | `@weatherping/dsh-notifier` | Consumes SSE alerts for native macOS/Windows desktop notifications |
+| `weatherping-ui` | `@weatherping/dsh-ui` | Renders the animated weather orb, 0-model-token popover, and flat session drawer |
 | `preset-weatherping` | `@deepseek-ai/dsh-agent-preset` | Registers an isolated `WeatherPing` Agent preset (allowlists the 10 weather tools) |
 
 ## Install
 
-Build at the repo root first (`pnpm install && pnpm build`):
+**Install from npm (recommended)**:
+
+- **Desktop DSH**: **Plugins → Add plugin** with package name `@weatherping/dsh` (or Agent `install_bundle` with target `@weatherping/dsh`).
+- **Web / Custom Profile**: `dsh plugin --profile web add @weatherping/dsh`
+
+**Install from local source (development)**: run `pnpm install && pnpm build` at the repo root first:
 
 - **Desktop DSH**: **Plugins → Add plugin** with this directory's **absolute path**.
 - **Web / Custom Profile**: `dsh plugin --profile web add /abs/path/to/weatherping/integrations/dsh/weatherping`
@@ -37,13 +42,13 @@ This bundle has no top-level `config` object. Override specific rows by `id` in 
 
 ```yaml
 - id: weatherping-daemon
-  name: '@local/weatherping-mcp'
+  name: '@weatherping/dsh-mcp'
   config:
     port: 8791
     dataDir: /path/to/weatherping-data
 
 - id: weatherping-notifier
-  name: '@local/weatherping-notifier'
+  name: '@weatherping/dsh-notifier'
   inject: [weatherpingRuntime]
   config:
     endpoint: !!js '((rt) => rt.notificationsUrl)(ctx.get("weatherpingRuntime"))'
@@ -51,4 +56,4 @@ This bundle has no top-level `config` object. Override specific rows by `id` in 
     desktop: false
 ```
 
-Component docs: [weatherping-mcp](../weatherping-mcp/README.en.md) · [weatherping-notifier](../weatherping-notifier/README.en.md) · [weatherping-ui](../weatherping-ui/README.en.md).
+Component docs: [weatherping-mcp](https://github.com/woodPeckerAnos/weatherping/blob/main/integrations/dsh/weatherping-mcp/README.en.md) · [weatherping-notifier](https://github.com/woodPeckerAnos/weatherping/blob/main/integrations/dsh/weatherping-notifier/README.en.md) · [weatherping-ui](https://github.com/woodPeckerAnos/weatherping/blob/main/integrations/dsh/weatherping-ui/README.en.md).

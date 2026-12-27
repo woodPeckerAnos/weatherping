@@ -1,9 +1,24 @@
 {
-  "name": "@local/weatherping-mcp",
+  "name": "@weatherping/dsh-mcp",
   "version": "1.0.0",
-  "private": true,
   "type": "module",
-  "description": "Connect DeepSeek Harness to a running WeatherPing MCP daemon.",
+  "description": "Run or reuse a WeatherPing daemon inside DeepSeek Harness and expose its MCP tools.",
+  "icon": "./icon.svg",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "weatherping",
+    "weather",
+    "mcp",
+    "plugin"
+  ],
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/woodPeckerAnos/weatherping.git",
+    "directory": "integrations/dsh/weatherping-mcp"
+  },
+  "homepage": "https://github.com/woodPeckerAnos/weatherping",
   "engines": {
     "dsh": "^0.3.0-rc.4 || ^0.4.0-0"
   },
@@ -28,6 +43,9 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
-    "@weatherping/server": "^1.0.0"
+    "@weatherping/server": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

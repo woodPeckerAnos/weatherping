@@ -1,21 +1,37 @@
 {
-  "name": "@local/weatherping",
+  "name": "@weatherping/dsh",
   "version": "1.0.0",
-  "private": true,
   "type": "module",
   "description": "All-in-one WeatherPing bundle for DeepSeek Harness: in-process daemon, MCP tools, desktop notifications, weather orb UI, and isolated weather Agent preset.",
   "icon": "./icon.svg",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "weatherping",
+    "weather",
+    "plugin",
+    "bundle"
+  ],
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/woodPeckerAnos/weatherping.git",
+    "directory": "integrations/dsh/weatherping"
+  },
+  "homepage": "https://github.com/woodPeckerAnos/weatherping",
   "engines": {
     "dsh": "^0.3.0-rc.4 || ^0.4.0-0"
   },
   "exports": {
     "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
     "cordis.patch.yml",
     "icon.svg",
+    "locale/*.json",
     "README.md"
   ],
   "dsh": {
@@ -24,8 +40,11 @@
     }
   },
   "dependencies": {
-    "@local/weatherping-mcp": "workspace:*",
-    "@local/weatherping-notifier": "workspace:*",
-    "@local/weatherping-ui": "workspace:*"
+    "@weatherping/dsh-mcp": "workspace:*",
+    "@weatherping/dsh-notifier": "workspace:*",
+    "@weatherping/dsh-ui": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

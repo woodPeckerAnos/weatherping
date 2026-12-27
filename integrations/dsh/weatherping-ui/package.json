@@ -1,10 +1,27 @@
 {
-  "name": "@local/weatherping-ui",
+  "name": "@weatherping/dsh-ui",
   "version": "1.0.0",
-  "private": true,
   "type": "module",
   "description": "A calm draggable WeatherPing orb, zero-token glance controls, and an isolated weather Agent session for DeepSeek Harness.",
-  "engines": { "dsh": "^0.3.0-rc.4 || ^0.4.0-0" },
+  "icon": "./icon.svg",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "weatherping",
+    "weather",
+    "ui",
+    "plugin"
+  ],
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/woodPeckerAnos/weatherping.git",
+    "directory": "integrations/dsh/weatherping-ui"
+  },
+  "homepage": "https://github.com/woodPeckerAnos/weatherping",
+  "engines": {
+    "dsh": "^0.3.0-rc.4 || ^0.4.0-0"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -13,15 +30,23 @@
     "./assets/*": "./assets/*"
   },
   "files": [
-    "index.js", "client.js", "cordis.patch.yml", "locale/*.json",
-    "README.md", "icon.svg", "assets", "lib", "client.template.js", "client.css", "scripts", "test"
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "README.md",
+    "icon.svg",
+    "assets",
+    "lib"
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.js"
   },
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true,
@@ -35,5 +60,8 @@
         "@deepseek-ai/dsh-client-ui-workspace"
       ]
     }
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

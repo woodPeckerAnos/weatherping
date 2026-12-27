@@ -1,6 +1,7 @@
 {
   "name": "@weatherping/adapters",
   "version": "1.0.0",
+  "private": true,
   "type": "module",
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
@@ -11,10 +12,5 @@
   },
   "dependencies": {
     "@weatherping/core": "workspace:*"
-  },
-  "publishConfig": {
-    "directory": "dist",
-    "linkDirectory": true
   }
 }
-

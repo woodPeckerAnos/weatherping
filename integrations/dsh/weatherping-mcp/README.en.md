@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="icon.svg" width="52" height="52" alt="@local/weatherping-mcp" />
+<img src="icon.svg" width="52" height="52" alt="@weatherping/dsh-mcp" />
 
-# @local/weatherping-mcp
+# @weatherping/dsh-mcp
 
 **WeatherPing Daemon Host & MCP Streamable HTTP Plugin**
 
-[简体中文](README.md) · **English** · [Root README](../../../README.en.md) · [Dev Docs](../../../docs/DEVELOPMENT.en.md)
+[简体中文](README.md) · **English** · [Root README](https://github.com/woodPeckerAnos/weatherping/blob/main/README.en.md) · [Dev Docs](https://github.com/woodPeckerAnos/weatherping/blob/main/docs/DEVELOPMENT.en.md)
 
 </div>
 
@@ -18,7 +18,14 @@ Registers two DSH loader rows: `weatherping-daemon` (probes/reuses or spawns an 
 
 ## Install
 
-Run `pnpm install && pnpm build` at the repo root first (symlinks to `packages/server/dist`), then add via Desktop GUI or `dsh plugin --profile web add <abs-path>` (do not mix with `@local/weatherping`).
+**Install from npm (recommended)**:
+
+- **Desktop DSH**: **Plugins → Add plugin** with `@weatherping/dsh-mcp`.
+- **Web / Custom Profile**: `dsh plugin --profile web add @weatherping/dsh-mcp` (`@weatherping/server` is installed automatically from npm).
+
+**Install from local source**: run `pnpm install && pnpm build` at the repo root first, then add via Desktop GUI or `dsh plugin --profile web add <absolute-dir>`.
+
+> Pairs with `@weatherping/dsh-notifier` and `@weatherping/dsh-ui`; **do not mix with the `@weatherping/dsh` aggregate bundle**.
 
 ## Configuration (`id: weatherping-daemon`)
 
@@ -31,4 +38,4 @@ Run `pnpm install && pnpm build` at the repo root first (symlinks to `packages/s
 | `config` | unset | Optional YAML config path |
 | `mcpUrl` | `config.mcpUrl` > `WEATHERPING_MCP_URL` > `http://<host>:<port>/mcp` | Full MCP target URL |
 
-See [Developer Reference](../../../docs/DEVELOPMENT.en.md#3-mcp-tools--resources) for all 10 tools and 4 resources.
+See [Developer Reference](https://github.com/woodPeckerAnos/weatherping/blob/main/docs/DEVELOPMENT.en.md#3-mcp-tools--resources) for all 10 tools and 4 resources.

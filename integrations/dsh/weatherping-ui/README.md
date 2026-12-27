@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="icon.svg" width="52" height="52" alt="@local/weatherping-ui" />
+<img src="icon.svg" width="52" height="52" alt="@weatherping/dsh-ui" />
 
-# @local/weatherping-ui
+# @weatherping/dsh-ui
 
 **动态天气球、零模型 Token 态势浮层与扁平天气会话 UI**
 
-**简体中文** · [English](README.en.md) · [根 README](../../../README.md) · [开发文档](../../../docs/DEVELOPMENT.md)
+**简体中文** · [English](README.en.md) · [根 README](https://github.com/woodPeckerAnos/weatherping/blob/main/README.md) · [开发文档](https://github.com/woodPeckerAnos/weatherping/blob/main/docs/DEVELOPMENT.md)
 
 </div>
 
@@ -24,6 +24,13 @@
 | :---: | :---: | :---: |
 | <img src="assets/icons/clear-day.svg" width="34" alt="clear-day" /> <img src="assets/icons/rain-light.svg" width="34" alt="rain-light" /> <img src="assets/icons/thunderstorm.svg" width="34" alt="thunderstorm" /> <img src="assets/icons/windy.svg" width="34" alt="windy" /> | <img src="assets/icons-glyph/clear-day.svg" width="34" alt="clear-day glyph" /> <img src="assets/icons-glyph/rain-light.svg" width="34" alt="rain-light glyph" /> <img src="assets/icons-glyph/thunderstorm.svg" width="34" alt="thunderstorm glyph" /> <img src="assets/icons-glyph/windy.svg" width="34" alt="windy glyph" /> | <img src="assets/badges/source-hardware.svg" width="16" alt="hardware" /> <img src="assets/badges/source-cloud.svg" width="16" alt="cloud" /> <img src="assets/badges/alert-ring.svg" width="16" alt="alert" /> |
 
+## 安装
+
+- **从 npm 安装**：Desktop 在 **Plugins → Add plugin** 填 `@weatherping/dsh-ui`；Web / 自建 Profile 执行 `dsh plugin --profile web add @weatherping/dsh-ui`。
+- **从本地源码安装**：`pnpm install && pnpm build` 后按本目录绝对路径添加。
+
+本包只提供天气球 UI 与代理桥接，默认连接 `127.0.0.1:8790`（或 `WEATHERPING_MCP_URL`）的 daemon，需配合 `@weatherping/dsh-mcp` 或外部 daemon 使用；不要与聚合包 `@weatherping/dsh` 混装。
+
 ## Host 配置项（`id: weatherping-ui`）
 
 | 字段 | 默认值与优先级 | 说明 |
@@ -37,5 +44,5 @@
 修改模板、样式、locale 或 `assets/` 后需重建 `client.js`：
 
 ```bash
-pnpm --filter @local/weatherping-ui build && pnpm test:ui
+pnpm --filter @weatherping/dsh-ui build && pnpm test:ui
 ```

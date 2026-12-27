@@ -1,6 +1,7 @@
 {
   "name": "@weatherping/core",
   "version": "1.0.0",
+  "private": true,
   "type": "module",
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
@@ -9,10 +10,5 @@
   "scripts": {
     "typecheck": "tsc -b --pretty false",
     "test": "tsx --test src/*.test.ts"
-  },
-  "publishConfig": {
-    "directory": "dist",
-    "linkDirectory": true
   }
 }
-

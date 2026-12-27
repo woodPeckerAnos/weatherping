@@ -42,15 +42,26 @@
 
 已支持 DeepSeek Harness 
 
-直接安装一体化聚合包 **`@local/weatherping`**，无需手动另起后台进程，即可同时获得动态天气球、桌面弹窗与独立天气会话：
+直接安装一体化聚合包 **`@weatherping/dsh`**，无需手动另起后台进程，即可同时获得动态天气球、桌面弹窗与独立天气会话：
 
-1. **构建仓库产物**（在仓库根目录执行）：
+1. **从 npm 直接安装（推荐，无需本地构建）**：
+   - **Desktop DSH**：打开 **Plugins → Add plugin**，填入包名 `@weatherping/dsh`（或让 Agent 通过 `plugin_manager` 的 `install_bundle` 安装 `@weatherping/dsh`）。
+   - **Web / 自建 Profile**：
+
+```bash
+dsh plugin --profile web add @weatherping/dsh
+```
+
+   > 按需安装原子插件则用 `dsh plugin --profile web add @weatherping/dsh-mcp @weatherping/dsh-notifier @weatherping/dsh-ui`。聚合包与三个原子包**二选一，请勿混装**。
+
+2. **或者：从本地源码安装（开发调试）**：
+
+   在仓库根目录构建后按目录绝对路径安装：
 
 ```bash
 pnpm install && pnpm build
 ```
 
-2. **安装聚合插件**：
    - **Desktop DSH**：打开 **Plugins → Add plugin**，选择 `.../integrations/dsh/weatherping` 的**绝对路径**。
    - **Web / 自建 Profile**：
 
@@ -66,6 +77,15 @@ dsh plugin --profile web add /abs/path/to/weatherping/integrations/dsh/weatherpi
 ### 作为服务使用
 
 WeatherPing 核心运行在确定性规则引擎上（巡查过程 **0 模型 Token**），可独立启动服务接入任意支持 MCP 或 HTTP/SSE 的客户端：
+
+直接从 npm 全局安装 `@weatherping/server`（已内联核心引擎与数据源适配器）：
+
+```bash
+npm install -g @weatherping/server
+weatherping serve
+```
+
+或在仓库源码中运行：
 
 ```bash
 pnpm install && pnpm build
@@ -96,14 +116,14 @@ curl -X POST http://127.0.0.1:8790/v1/ingest/home-rain \
 
 WeatherPing 核心服务完全与 Agent 运行平台解耦——任何支持 MCP 或 HTTP/SSE 的宿主都能直接接入。
 
-现已支持 **DeepSeek Harness (DSH)**（`^0.3.0 || ^0.4.0`，聚合包与原子插件二选一，请勿混装）：
+现已支持 **DeepSeek Harness (DSH)**（`^0.3.0-rc.4 || ^0.4.0-0`，聚合包与原子插件二选一，请勿混装）：
 
 | 图标 | 插件包 | 职责 | 文档 |
 | :---: | :--- | :--- | :--- |
-| <img src="integrations/dsh/weatherping/icon.svg" width="28" height="28" alt="weatherping" /> | **`@local/weatherping`** *(推荐)* | 一体化聚合包（daemon + MCP + 通知 + UI + 独立 Preset） | [中文](integrations/dsh/weatherping/README.md) · [EN](integrations/dsh/weatherping/README.en.md) |
-| <img src="integrations/dsh/weatherping-mcp/icon.svg" width="28" height="28" alt="weatherping-mcp" /> | **`@local/weatherping-mcp`** | Daemon 生命周期托管与 10 个 MCP 工具接入 | [中文](integrations/dsh/weatherping-mcp/README.md) · [EN](integrations/dsh/weatherping-mcp/README.en.md) |
-| <img src="integrations/dsh/weatherping-notifier/icon.svg" width="28" height="28" alt="weatherping-notifier" /> | **`@local/weatherping-notifier`** | SSE 事件流中继与 macOS/Windows 原生桌面通知 | [中文](integrations/dsh/weatherping-notifier/README.md) · [EN](integrations/dsh/weatherping-notifier/README.en.md) |
-| <img src="integrations/dsh/weatherping-ui/icon.svg" width="28" height="28" alt="weatherping-ui" /> | **`@local/weatherping-ui`** | 动态天气球、0 模型 Token 态势浮层与扁平会话卡片 | [中文](integrations/dsh/weatherping-ui/README.md) · [EN](integrations/dsh/weatherping-ui/README.en.md) |
+| <img src="integrations/dsh/weatherping/icon.svg" width="28" height="28" alt="weatherping" /> | **`@weatherping/dsh`** *(推荐)* | 一体化聚合包（daemon + MCP + 通知 + UI + 独立 Preset） | [中文](integrations/dsh/weatherping/README.md) · [EN](integrations/dsh/weatherping/README.en.md) |
+| <img src="integrations/dsh/weatherping-mcp/icon.svg" width="28" height="28" alt="weatherping-mcp" /> | **`@weatherping/dsh-mcp`** | Daemon 生命周期托管与 10 个 MCP 工具接入 | [中文](integrations/dsh/weatherping-mcp/README.md) · [EN](integrations/dsh/weatherping-mcp/README.en.md) |
+| <img src="integrations/dsh/weatherping-notifier/icon.svg" width="28" height="28" alt="weatherping-notifier" /> | **`@weatherping/dsh-notifier`** | SSE 事件流中继与 macOS/Windows 原生桌面通知 | [中文](integrations/dsh/weatherping-notifier/README.md) · [EN](integrations/dsh/weatherping-notifier/README.en.md) |
+| <img src="integrations/dsh/weatherping-ui/icon.svg" width="28" height="28" alt="weatherping-ui" /> | **`@weatherping/dsh-ui`** | 动态天气球、0 模型 Token 态势浮层与扁平会话卡片 | [中文](integrations/dsh/weatherping-ui/README.md) · [EN](integrations/dsh/weatherping-ui/README.en.md) |
 
 ---
 
@@ -122,7 +142,7 @@ pnpm weatherping serve
 curl http://127.0.0.1:8790/healthz
 ```
 
- 若修改了 `integrations/dsh/weatherping-ui` 下的前端模板或样式，执行 `pnpm --filter @local/weatherping-ui build` 即可重新生成 `client.js`。
+ 若修改了 `integrations/dsh/weatherping-ui` 下的前端模板或样式，执行 `pnpm --filter @weatherping/dsh-ui build` 即可重新生成 `client.js`。
 
 ### 文件架构说明
 
@@ -139,6 +159,7 @@ weatherping/
 
 完整环境变量、HTTP/SSE 接口、MCP 工具清单与测试验证命令。
 详见 **[开发者参考文档](docs/DEVELOPMENT.md)**（[English](docs/DEVELOPMENT.en.md)）。
+发布 npm 包的完整流程见 **[发布指南](docs/RELEASING.md)**。
 
 ---
 

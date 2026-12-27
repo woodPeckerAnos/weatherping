@@ -1,6 +1,6 @@
 - insert:
     - id: weatherping-ui
-      name: '@local/weatherping-ui'
+      name: '@weatherping/dsh-ui'
       # mcpUrl / token 省略时，由 lib/daemon.js 的常量从环境变量推导。
       config: {}
     - id: preset-weatherping

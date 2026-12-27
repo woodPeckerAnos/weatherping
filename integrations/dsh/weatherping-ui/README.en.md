@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="icon.svg" width="52" height="52" alt="@local/weatherping-ui" />
+<img src="icon.svg" width="52" height="52" alt="@weatherping/dsh-ui" />
 
-# @local/weatherping-ui
+# @weatherping/dsh-ui
 
 **Animated Weather Orb, Zero-Model-Token Glance Controls & Flat Session UI**
 
-[简体中文](README.md) · **English** · [Root README](../../../README.en.md) · [Dev Docs](../../../docs/DEVELOPMENT.en.md)
+[简体中文](README.md) · **English** · [Root README](https://github.com/woodPeckerAnos/weatherping/blob/main/README.en.md) · [Dev Docs](https://github.com/woodPeckerAnos/weatherping/blob/main/docs/DEVELOPMENT.en.md)
 
 </div>
 
@@ -24,6 +24,13 @@ Built as a **same-origin Host proxy (`/api/weatherping/*`, owner-only) + Web `sh
 | :---: | :---: | :---: |
 | <img src="assets/icons/clear-day.svg" width="34" alt="clear-day" /> <img src="assets/icons/rain-light.svg" width="34" alt="rain-light" /> <img src="assets/icons/thunderstorm.svg" width="34" alt="thunderstorm" /> <img src="assets/icons/windy.svg" width="34" alt="windy" /> | <img src="assets/icons-glyph/clear-day.svg" width="34" alt="clear-day glyph" /> <img src="assets/icons-glyph/rain-light.svg" width="34" alt="rain-light glyph" /> <img src="assets/icons-glyph/thunderstorm.svg" width="34" alt="thunderstorm glyph" /> <img src="assets/icons-glyph/windy.svg" width="34" alt="windy glyph" /> | <img src="assets/badges/source-hardware.svg" width="16" alt="hardware" /> <img src="assets/badges/source-cloud.svg" width="16" alt="cloud" /> <img src="assets/badges/alert-ring.svg" width="16" alt="alert" /> |
 
+## Install
+
+- **From npm**: in Desktop use **Plugins → Add plugin** with `@weatherping/dsh-ui`; for Web / custom profiles run `dsh plugin --profile web add @weatherping/dsh-ui`.
+- **From local source**: run `pnpm install && pnpm build`, then add this directory by absolute path.
+
+This bundle provides the weather orb UI and host proxy only; it talks to a daemon at `127.0.0.1:8790` (or `WEATHERPING_MCP_URL`), so pair it with `@weatherping/dsh-mcp` or an external daemon. Do not mix with the `@weatherping/dsh` aggregate bundle.
+
 ## Host Configuration (`id: weatherping-ui`)
 
 | Field | Default & Precedence | Notes |
@@ -37,5 +44,5 @@ Built as a **same-origin Host proxy (`/api/weatherping/*`, owner-only) + Web `sh
 Rebuild `client.js` after editing templates, CSS, locales, or `assets/`:
 
 ```bash
-pnpm --filter @local/weatherping-ui build && pnpm test:ui
+pnpm --filter @weatherping/dsh-ui build && pnpm test:ui
 ```

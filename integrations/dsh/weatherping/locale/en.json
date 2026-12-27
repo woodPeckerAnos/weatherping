@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "WeatherPing weather assistant",
+    "description": "All-in-one WeatherPing bundle for DSH: starts or reuses a local daemon inside DSH and mounts 10 rule/query MCP tools, native macOS/Windows desktop notifications, a live weather orb UI, and an isolated WeatherPing Agent preset. Weather data comes from the public Open-Meteo API by default (optional Caiyun or local hardware sources via environment variables) on 127.0.0.1:8790; model tokens are spent only if WEATHERPING_DSH_SESSION_ID enables proactive session prompts. Install this bundle alone — do not mix it with the separate mcp, notifier, and ui atomic bundles. Disabling this bundle stops the daemon it started and unloads its UI and tools without deleting saved rule data."
+  }
+}

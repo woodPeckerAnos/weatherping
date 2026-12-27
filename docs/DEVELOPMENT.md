@@ -75,7 +75,7 @@
 | `weather_snapshot` | `ready` 后立即发 1 次，之后每次 UI 快照变化 | `WeatherUiSnapshot`（经 `JSON.stringify` 去重，无变化不重复推） |
 | `notification` | 必需通知器完成记录后实时触发 | `{ level: "forecast"\|"met"\|"service", title, body, ruleId, meta, at }` |
 
-### 2.3 DSH Host 代理路由（由 `@local/weatherping-ui` 挂在 DSH `/api`）
+### 2.3 DSH Host 代理路由（由 `@weatherping/dsh-ui` 挂在 DSH `/api`）
 
 仅允许 DSH Owner 同源访问，浏览器不接触 daemon Token：
 - `GET /api/weatherping/stream`：流式代理 daemon SSE
@@ -132,7 +132,7 @@ MCP Server 标识：`{ name: "weatherping", version: "1.0.0" }`，未实现 MCP 
 全量开发与门禁命令（Node.js `>= 22`、`pnpm@12.18.0`）：
 
 ```bash
-pnpm install        # 安装依赖并建立 workspace 链接（含 packages/server/dist linkDirectory）
+pnpm install        # 安装依赖并建立 workspace 包根链接（@weatherping/server 经 exports 指向 packages/server/dist）
 pnpm build          # 重建 weatherping-ui/client.js + tsc -b packages/*/dist
 pnpm typecheck      # 项目引用与 e2e 类型检查
 pnpm depcheck       # dependency-cruiser + core 纯度 + env-names.json 契约检查
@@ -142,3 +142,14 @@ pnpm test:ui        # UI 测试 + client.js / index.js 语法检查（不自动�
 pnpm test:e2e       # 先 build 再运行真实子进程 daemon + MCP Client 端到端测试
 pnpm check          # 完整串联门禁
 ```
+
+## 5. 发布边界与 npm 发布
+
+公开发布共 5 个包（全部位于 `@weatherping` scope 下）：
+
+- `@weatherping/server`：唯一从 `packages/` 发布的包。`prepack` 会运行 `packages/server/scripts/build-release.mjs`，用 `tsdown` 把私有的 `core` / `adapters` / `app` 内联进 `release-dist/`，只保留 `yaml`、`zod`、`@modelcontextprotocol/sdk` 三个外部 npm 依赖；本地开发仍走 `tsc -b` 产出的 `dist/`（`publishConfig.linkDirectory: false` 保证 workspace 软链指向包根）。
+- `@weatherping/dsh`、`@weatherping/dsh-mcp`、`@weatherping/dsh-notifier`、`@weatherping/dsh-ui`：四个 DSH 插件包，去掉 `private` 后发布；聚合包对原子包的 `workspace:*` 与 mcp 对 server 的 `workspace:*` 会在 `pack`/`publish` 时改写为具体版本号。
+
+`@weatherping/core`、`@weatherping/adapters`、`@weatherping/app` 已设为 `private: true`，不会被 `pnpm publish` 发布。
+
+完整步骤、打包校验与发布顺序见 [发布指南](RELEASING.md)。
