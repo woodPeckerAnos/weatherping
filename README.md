@@ -1,106 +1,147 @@
-# WeatherPing v1
+<div align="center">
 
-确定性、规则驱动的天气达标主动播报服务。云端 API 与本地小型气象硬件按能力声明互补；规则引擎保持纯函数，不使用 LLM 做天气判定。
+<img src="docs/assets/weatherping-banner.gif" alt="WeatherPing — 一句话订好天气规则，精准卡点，雨歇不扫兴" width="100%" />
 
-## 零配置启动
+<p>
+  <strong>简体中文</strong> · <a href="README.en.md">English</a>
+</p>
 
-安装依赖并完成 `pnpm build` 后，启动只需一行：
+<p>
+  <img src="https://img.shields.io/badge/Node.js-%3E%3D22-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 22" />
+  <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP%20%2F%20stdio-0EA5E9?style=flat-square" alt="MCP" />
+  <img src="https://img.shields.io/badge/License-MITNC-6366F1?style=flat-square" alt="MITNC License" />
+</p>
+
+</div>
+
+工作日连绵阴雨，想趁雨停的几分钟出去买杯咖啡 ☕️ ？  
+暴雨的周末，想抓住雨停的瞬间带狗狗 🐺 抓紧上个厕所 ？  
+
+> 上午看天气预报，上海下午 1 点雨停一个小时  
+> “我在浦东，雨停在哪里？！”  
+> “天气预报 ☁️ 你给我报好了喂！”
+
+---
+
+**WeatherPing** 是一个**天气主动播报服务**。  
+不仅仅是从云端天气 API 获取信息，本地自搭建气候传感器也支持接入。
+
+只需要一句话设置好规则：
+
+*“帮我给上海市浦东新区张江创建一个天气预报巡查，如果当天是雨天，雨停的时候给我发个提醒”*
+
+<img src="docs/assets/hero-zh-light.png" width="100%" alt="提示雨停该遛狗啦" />
+
+<p align="center">
+  <strong><a href="#在-agent-中使用">使用</a></strong> · <strong><a href="#插件支持">插件支持</a></strong> · <strong><a href="#开发">开发</a></strong> · <strong><a href="#协议">协议</a></strong>
+</p>
+
+---
+
+### 在 Agent 中使用
+
+已支持 DeepSeek Harness 
+
+直接安装一体化聚合包 **`@local/weatherping`**，无需手动另起后台进程，即可同时获得动态天气球、桌面弹窗与独立天气会话：
+
+1. **构建仓库产物**（在仓库根目录执行）：
 
 ```bash
-node packages/server/dist/cli.js serve
+pnpm install && pnpm build
 ```
 
-默认监听 `127.0.0.1:8790`，数据目录为 `~/.weatherping`。健康检查是 `GET /healthz`，MCP 地址是 `http://127.0.0.1:8790/mcp`。未设置 `WEATHERPING_MCP_TOKEN` 时仅允许本地回环监听并免鉴权；设置后强制 Bearer Token。非回环监听必须配置 Token。
+2. **安装聚合插件**：
+   - **Desktop DSH**：打开 **Plugins → Add plugin**，选择 `.../integrations/dsh/weatherping` 的**绝对路径**。
+   - **Web / 自建 Profile**：
 
-首次启动没有地点和规则，调度器会静默待机，不请求外部天气 API。通过 MCP 调用 `weatherping_set_location`，再用 `weatherping_rule_upsert` 创建规则即可；保存后立即唤醒评估，无需重启。本地通知始终输出到 Console 并保留最近 50 条内存记录，`weatherping_status` 展示最近 10 条。Webhook 是可选外部渠道，自身仍会重试一次，但持续失败不会阻断本地事件或规则状态提交。
+```bash
+dsh plugin --profile web add /abs/path/to/weatherping/integrations/dsh/weatherping
+```
 
-## 桌面与 DSH 主动通知
+3. **开始使用**：
+   - 点击界面悬浮的**动态天气球**，可通过「一键启用办公预设」快速开启「突雨关窗」「大风提醒」（0 模型 Token）。
+   - 或直接打开天气会话用自然语言下达指令，例如：*“把我的地点设在上海市浦东新区金桥，工作日 17:30 到 19:00 要下雨前 10 分钟提醒我”*。
+   - 如需调整默认端口（`8790`）、数据目录或关闭桌面弹窗，可参考 [`integrations/dsh/weatherping/README.md`](integrations/dsh/weatherping/README.md) 在 profile 的 `cordis.patch.yml` 中覆盖。
 
-daemon 提供 `GET /v1/notifications/stream` SSE 通知流；启用 MCP Token 时沿用同一 Bearer Token。连接先收到 `ready`、最多 50 条最近记录及当前 `weather_snapshot`，随后每条完成本地派发并记录的通知以 `notification` 事件推送，tick、规则/地点变化或硬件上报导致的 UI 状态变化以 `weather_snapshot` 推送。它只是本机通知中继，不会额外请求天气 API。
+### 作为服务使用
 
-零 Token 前端还可读取 `GET /v1/state` 获取最小 UI 快照：配置状态、地点名称、数据时间/过期态、来源、球体状态、温度，以及规则 id/名称/开关/阶段；不包含坐标、规则表达式、日志或 Token。`stale` 表示 daemon 自身已没有任何处于 `staleAfterMinutes` 有效期内的观测（规则引擎降级的时刻）；缓存期内、空闲轮询间隔内的数据不算过期。daemon 不开放浏览器 CORS：页面只能通过 DSH Host 的同源 `/api/weatherping/*` 路由访问它，鉴权策略不变。
+WeatherPing 核心运行在确定性规则引擎上（巡查过程 **0 模型 Token**），可独立启动服务接入任意支持 MCP 或 HTTP/SSE 的客户端：
 
-安装 [integrations/dsh/weatherping-notifier](integrations/dsh/weatherping-notifier/README.md) 后，DSH Host 会消费该事件流，在 macOS/Windows 上显示系统桌面通知，无需 Webhook。首次连接只建立去重基线；断线重连可补收 daemon 仍在内存中保留的最近记录。DSH 会话主动消息通过 `WEATHERPING_DSH_SESSION_ID` 显式启用，因为该路径会唤醒 Agent 并消耗模型额度。Webhook 继续作为可选的外部集成渠道。
+```bash
+pnpm install && pnpm build
+pnpm weatherping serve
+```
 
-## 自然语言 MCP 工作流
+服务默认监听 `http://127.0.0.1:8790`（数据目录 `~/.weatherping`）：
 
-让宿主模型按口语需求依次调用即可：
-
-1. `weatherping_set_location`：设置经纬度与 IANA 时区。
-2. `weatherping_rule_upsert`：只需 `name` 和至少一条 `clauses`，其余字段使用安全默认值；返回自纠建议、预告视野警告和当前数据试算。
-3. `weatherping_rule_patch`：按 `id` 深合并局部修改，例如只改阈值或 `broadcast.activeHours`。
-4. `weatherping_rule_toggle`：暂停/恢复；恢复 `done`/`expired` 规则时重置为 `idle`。
-5. `weatherping_status`、`weatherping_rules_list`、`weatherping_rule_delete`：查询或清理。
-
-另有 `weatherping_evaluate`（不写状态的试算）、`weatherping_tick`（立即评估）和 `weatherping_test_notify`。资源包括 `weatherping://config`（脱敏运行配置）、`weatherping://rules`、`weatherping://state`（实时内存快照）、`weatherping://log/today`。
-
-需要 stdio 的宿主可连接已有常驻进程：
+- **Streamable HTTP MCP 宿主**：直接连接 `http://127.0.0.1:8790/mcp`
+- **stdio MCP 宿主**：
 
 ```bash
 node packages/server/dist/cli.js stdio-proxy --url http://127.0.0.1:8790/mcp
 ```
 
-DeepSeek Harness 可直接安装项目内的 bundle：[integrations/dsh/weatherping-mcp](integrations/dsh/weatherping-mcp/README.md)。它把 daemon 运行在 DSH 进程内（DSH 启动即启动、关闭即停止），MCP 客户端通过插件提供的 `weatherpingRuntime` 服务连接它；该地址上已有外部 daemon 时会复用而不接管。天气球 UI 与 notifier 仍由 `WEATHERPING_MCP_URL` 推导 daemon 地址，默认 `http://127.0.0.1:8790/mcp`。
-
-动态天气球位于 [integrations/dsh/weatherping-ui](integrations/dsh/weatherping-ui/README.md)：默认 44px 纯球态、6 秒预警胶囊、拖拽吸边、304px 极简控制浮层，以及仅挂载 weatherping 工具的独立天气 Session。DSH 页面的 CSP 为 `connect-src 'self'`，桌面端页面源为 `dsh-app://app`，因此 UI 的 Host 半在 `/api/weatherping/*` 注册仅 owner 可达的精确路由，由 Host 代为访问 daemon；Bearer Token 只留在 Host，不进入浏览器。UI 常态只消费这条同源 SSE，不轮询 MCP；只有用户显式切换规则/启用预设才经 Host 调用一次 MCP 工具，只有发送天气会话消息才消耗模型 Token。
-
-## 进阶：环境变量
-
-| 环境变量 | 作用 |
-| --- | --- |
-| `WEATHERPING_DATA_DIR` | 覆盖数据目录；也可使用 `--data-dir` |
-| `WEATHERPING_HOST` / `WEATHERPING_PORT` | 覆盖监听地址/端口；也可使用 `--host` / `--port` |
-| `WEATHERPING_MCP_TOKEN` | 可选 MCP Bearer Token |
-| `WEATHERPING_MCP_URL` | DSH MCP、天气球 UI 与 notifier 的统一 daemon URL 真源 |
-| `WEATHERPING_CAIYUN_TOKEN` | 自动启用彩云源（实况+预报、预警、每日 400 次保守配额） |
-| `WEATHERPING_HOME_RAIN_TOKEN` | 自动启用 `home-rain` 本地雨量计；未设置时不装配，避免无硬件离线告警 |
-| `WEATHERPING_WEBHOOK_URL` / `WEATHERPING_WEBHOOK_TOKEN` | 自动装配默认 Webhook 及可选 Token |
-| `WEATHERPING_LATITUDE` / `WEATHERPING_LONGITUDE` / `WEATHERPING_TIME_ZONE` | 仅在快照没有地点时作为首次初始值；三者需同时提供 |
-| `WEATHERPING_LOCATION_NAME` | 可选地点名称 |
-
-Token 解析顺序：显式参数（CLI / 插件 `config.token`）→ 环境变量。daemon 校验与客户端请求头用的是同一个解析结果。环境变量名的唯一真源是仓库根的 `env-names.json`，`pnpm depcheck` 会校验各包常量与它一致。
-
-默认始终启用 `open-meteo`，角色为 `both`，同时补齐当前实况和预报。默认轮询为 `pollSeconds: 180`、`idlePollSeconds: 300`，保留足够的二次确认间隔并控制日调用量。
-
-## 可选 YAML 高级覆盖
-
-```bash
-node packages/server/dist/cli.js serve --config ./config.yaml
-```
-
-YAML 不再是启动依赖。`location` 只在快照地点为空时初始化；`sources` 按 `id` 与自动装配结果合并覆盖，可自定义多台硬件、精确 `provides` 或 `options.cumulative`；`notify.webhooks` 可配置多路通知。优先级为“内建默认值 → YAML → 环境变量 → CLI 参数”。参见不超过 30 行的 [config.example.yaml](config.example.yaml)。
-
-规则已从 YAML 移除，不再有首次 seed。地点、规则和规则状态统一在进程内读写，并原子保存到 `${dataDir}/snapshot.json`。启动时一次加载；旧版 `rules.json` / `state.json` 可一次性导入，损坏快照会备份为 `snapshot.json.corrupt.<ts>` 后干净启动。日常 `tick()` 和 MCP 查询不读磁盘。
-
-本地设备启用后可发送单字段帧，时间戳由服务端补齐：
+- **接入本地气候传感器（可选）**：设置 `WEATHERPING_HOME_RAIN_TOKEN` 后，硬件上报单字段 JSON 即可触发实时评估：
 
 ```bash
 curl -X POST http://127.0.0.1:8790/v1/ingest/home-rain \
   -H "Authorization: Bearer $WEATHERPING_HOME_RAIN_TOKEN" \
-  -H 'content-type: application/json' \
+  -H "content-type: application/json" \
   -d '{"is_precipitating":1,"wind_speed":2.6}'
 ```
 
-干湿跳变会触发防抖 tick；`clearHoldMinutes` 防止刚转干时误报，累计雨量计通过 `options.cumulative` 做差分。
+---
 
-独立单次命令同样不强制配置文件：
+## 插件支持
+
+WeatherPing 核心服务完全与 Agent 运行平台解耦——任何支持 MCP 或 HTTP/SSE 的宿主都能直接接入。
+
+现已支持 **DeepSeek Harness (DSH)**（`^0.3.0 || ^0.4.0`，聚合包与原子插件二选一，请勿混装）：
+
+| 图标 | 插件包 | 职责 | 文档 |
+| :---: | :--- | :--- | :--- |
+| <img src="integrations/dsh/weatherping/icon.svg" width="28" height="28" alt="weatherping" /> | **`@local/weatherping`** *(推荐)* | 一体化聚合包（daemon + MCP + 通知 + UI + 独立 Preset） | [中文](integrations/dsh/weatherping/README.md) · [EN](integrations/dsh/weatherping/README.en.md) |
+| <img src="integrations/dsh/weatherping-mcp/icon.svg" width="28" height="28" alt="weatherping-mcp" /> | **`@local/weatherping-mcp`** | Daemon 生命周期托管与 10 个 MCP 工具接入 | [中文](integrations/dsh/weatherping-mcp/README.md) · [EN](integrations/dsh/weatherping-mcp/README.en.md) |
+| <img src="integrations/dsh/weatherping-notifier/icon.svg" width="28" height="28" alt="weatherping-notifier" /> | **`@local/weatherping-notifier`** | SSE 事件流中继与 macOS/Windows 原生桌面通知 | [中文](integrations/dsh/weatherping-notifier/README.md) · [EN](integrations/dsh/weatherping-notifier/README.en.md) |
+| <img src="integrations/dsh/weatherping-ui/icon.svg" width="28" height="28" alt="weatherping-ui" /> | **`@local/weatherping-ui`** | 动态天气球、0 模型 Token 态势浮层与扁平会话卡片 | [中文](integrations/dsh/weatherping-ui/README.md) · [EN](integrations/dsh/weatherping-ui/README.en.md) |
+
+---
+
+## 开发
+
+要求 **Node.js >= 22** 与 **pnpm 12.18.0**：
 
 ```bash
-node packages/server/dist/cli.js evaluate [--config ./config.yaml]
-node packages/server/dist/cli.js tick [--config ./config.yaml]
+# 1. 安装依赖并构建前端 client.js 与后端 dist
+pnpm install && pnpm build
+
+# 2. 启动本地服务（默认 127.0.0.1:8790）
+pnpm weatherping serve
+
+# 3. 验证服务健康状态
+curl http://127.0.0.1:8790/healthz
 ```
 
-## 验证
+ 若修改了 `integrations/dsh/weatherping-ui` 下的前端模板或样式，执行 `pnpm --filter @local/weatherping-ui build` 即可重新生成 `client.js`。
 
-```bash
-pnpm build
-pnpm depcheck
-pnpm test
-pnpm test:dsh
-pnpm test:ui
-pnpm test:e2e
-# 或一次运行完整检查
-pnpm check
+### 文件架构说明
+
+```text
+weatherping/
+├── packages/
+│   ├── core/          # L0：纯函数规则引擎、时间线、28 个气象变量与端口契约（零运行时依赖）
+│   ├── adapters/      # L1：open-meteo / caiyun / 本地硬件 ingest / Webhook / 文件存储
+│   ├── app/           # L2：业务 service、调度器、运行时快照与 UI 状态映射（仅 wiring 装配 adapters）
+│   └── server/        # L3：HTTP / SSE / Stateless MCP / stdio-proxy / CLI 入口
+├── integrations/dsh/  # DeepSeek Harness 插件家族（聚合包 + mcp / notifier / ui 原子包）
+└── docs/              # 开发者参考文档与视觉资源
 ```
 
-包方向为 `core <- adapters <- app/wiring <- server`；应用业务层只依赖 core 端口，`core` 零运行时依赖。E2E 使用真实 MCP Client 和独立 daemon 进程，覆盖零配置 CRUD、播报及重启后的地点/规则/状态恢复。
+完整环境变量、HTTP/SSE 接口、MCP 工具清单与测试验证命令。
+详见 **[开发者参考文档](docs/DEVELOPMENT.md)**（[English](docs/DEVELOPMENT.en.md)）。
+
+---
+
+## 协议
+
+本项目基于 **[MITNC](https://github.com/the-shop/mitnc)** 协议开源（MIT License，排除 Anthropic 及其关联实体）。完整条款见 [LICENSE](LICENSE)。

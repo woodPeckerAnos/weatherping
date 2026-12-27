@@ -1,54 +1,34 @@
-# WeatherPing DSH MCP bundle
+<div align="center">
 
-这个 bundle 让 WeatherPing daemon **运行在 DSH 进程内**：DSH 启动时拉起，DSH 关闭或停用本 bundle 时关闭，不留后台进程。
+<img src="icon.svg" width="52" height="52" alt="@local/weatherping-mcp" />
 
-## 结构
+# @local/weatherping-mcp
 
-`cordis.patch.yml` 插入两行：
+**Daemon 托管与 MCP Streamable HTTP 接入插件**
 
-| 行 | 作用 |
-| --- | --- |
-| `weatherping-daemon`（`@local/weatherping-mcp`） | Host 插件：探活或在本进程内拉起 daemon，并提供 `weatherpingRuntime` 服务（地址与鉴权头） |
-| `weatherping-mcp`（`@deepseek-ai/dsh-mcp-client`） | MCP 客户端：`inject: [weatherpingRuntime]`，等服务就绪后从该服务读取 `url` 与 `headers` |
+**简体中文** · [English](README.en.md) · [根 README](../../../README.md) · [开发文档](../../../docs/DEVELOPMENT.md)
 
-分成两行是因为 DSH 自带包只能由 Loader 解析，bundle 自己的 JS 不能裸导入它们。
+</div>
 
-## 运行行为
+---
 
-- 默认地址 `http://127.0.0.1:8790/mcp`；`WEATHERPING_MCP_URL`、`WEATHERPING_HOST`、`WEATHERPING_PORT` 可改（变量名见仓库根 `env-names.json`）。
-- 该地址上已有外部 daemon 时复用它，关闭 DSH 不会结束它。
-- 没有则在 DSH 进程内启动；启动失败只写一条 Host 日志，MCP 行保持未激活，notifier / UI 会继续重试。
-- 数据目录默认 `~/.weatherping`，可用 `WEATHERPING_DATA_DIR` 覆盖。
-- `weatherping-daemon` 行的 `config` 还可选传 `host`、`port`、`dataDir`、`config`（YAML 配置文件路径）、`mcpUrl` 与 `token`；全部省略时行为与零配置完全一致。显式 `host`/`port` 优先于环境变量 `WEATHERPING_MCP_URL`，显式 `mcpUrl` 优先于 `host`/`port`。
+在 DSH 中挂载两条 Loader 行：`weatherping-daemon`（探活已有服务或在进程内启动 daemon，提供 `weatherpingRuntime`）与 `weatherping-mcp`（由 `@deepseek-ai/dsh-mcp-client` 通过 Streamable HTTP 连接 `rt.mcpUrl` 并暴露 10 个 `mcp__weatherping__weatherping_*` 工具）。
 
-## 安装与验证
+- **探活复用**：向 `/healthz` 探活（1s 超时），命中则复用（`owned: false`，卸载不关闭外部服务）；回环未命中则进程内启动（`owned: true`，卸载优雅停机）；远端非回环地址未命中直接报错，绝不本地替代启动。
 
-1. 在 DSH 中打开 **Plugins → Add plugin**，选择本目录。
-2. 安装并启用后，新建一个会话。
-3. 对助手说“查询 WeatherPing 当前状态”。
+## 安装
 
-工具以 `mcp__weatherping__` 为前缀，例如：
+先在仓库根执行 `pnpm install && pnpm build`（本包经符号链接加载 `packages/server/dist`），再通过 DSH Desktop GUI 或 `dsh plugin --profile web add <绝对路径>` 安装（勿与 `@local/weatherping` 混装）。
 
-- `mcp__weatherping__weatherping_status`
-- `mcp__weatherping__weatherping_set_location`
-- `mcp__weatherping__weatherping_rule_upsert`
-- `mcp__weatherping__weatherping_rule_patch`
-- `mcp__weatherping__weatherping_rule_toggle`
+## 配置项（`id: weatherping-daemon`）
 
-可以继续用自然语言完成“设地点 → 建规则 → 试算 → 修改 → 暂停/恢复 → 查看状态”。读取 `weatherping://state` 资源可检查实时内存快照。
+| 字段 | 默认值与优先级 | 说明 |
+| :--- | :--- | :--- |
+| `host` | `config.host` > `WEATHERPING_HOST` > YAML > `'127.0.0.1'` | 非回环必须配 Token；显式设置会抑制 `WEATHERPING_MCP_URL` |
+| `port` | `config.port` > `WEATHERPING_PORT` > YAML > `8790` | `0` 为随机端口（跳过探活） |
+| `token` | 非空 `config.token` > `env[server.tokenEnv]`（默认 `WEATHERPING_MCP_TOKEN`） | 用于 daemon 鉴权与 `rt.headers` |
+| `dataDir` | `config.dataDir` > `WEATHERPING_DATA_DIR` > YAML > `~/.weatherping` | 快照与日志目录 |
+| `config` | 未设置 | 可选 YAML 配置文件路径 |
+| `mcpUrl` | `config.mcpUrl` > `WEATHERPING_MCP_URL` > `http://<host>:<port>/mcp` | 完整 MCP 目标地址 |
 
-## 桌面主动通知
-
-本 bundle 提供 MCP 工具和资源连接，不负责桌面弹窗。需要 macOS/Windows 系统通知时，请同时安装同级的 [weatherping-notifier](../weatherping-notifier/README.md)；它通过 daemon 的本地通知事件流工作，无需 Webhook。安装后可用本 bundle 的 `weatherping_test_notify` 发送测试消息，并以实际看到系统弹窗为确认依据。
-
-## 鉴权与权限
-
-Token 由 `@weatherping/server` 解析一次，顺序是 **`weatherping-daemon` 行的 `config.token` → 环境变量 `WEATHERPING_MCP_TOKEN`**。解析出的同一个值既交给 daemon 做 Bearer 校验，也通过 `weatherpingRuntime` 交给 MCP 客户端行作为 `Authorization` 头，所以服务端和客户端不会不一致。
-
-- 未设置 Token 时，daemon 只监听本地回环地址，不校验请求头。
-- 设置后，`/mcp`、`/v1/state`、`/v1/notifications/stream` 都要求 `Authorization: Bearer <token>`；`/healthz` 不鉴权。
-- notifier 与 UI 只读环境变量，所以推荐把 Token 放进 DSH Host 的环境变量，不要把明文写进 patch。macOS 图形界面直接启动的 DSH 不一定继承 shell 环境，需要 `launchctl setenv` 或从带该变量的 shell 启动。
-
-如果 MCP 写操作出现 `EPERM`，说明 DSH 进程对数据目录没有写权限；给 DSH 进程设置可写的 `WEATHERPING_DATA_DIR` 后重启 DSH。
-
-停用 bundle 会同时停止进程内的 daemon、移除 MCP 工具和资源连接；不会删除 `snapshot.json`，重新启用后地点、规则和状态会恢复。外部 daemon 不受影响。
+10 个 MCP 工具与 4 个 Resource 详情见 [开发者参考文档](../../../docs/DEVELOPMENT.md#3-mcp-工具与-resources-清单)。

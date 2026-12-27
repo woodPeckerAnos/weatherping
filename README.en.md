@@ -1,0 +1,146 @@
+<div align="center">
+
+<img src="docs/assets/weatherping-banner-en.gif" alt="WeatherPing — Set a weather rule in one sentence, catch every clear break" width="100%" />
+
+<p>
+  <a href="README.md">简体中文</a> · <strong>English</strong>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/Node.js-%3E%3D22-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 22" />
+  <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP%20%2F%20stdio-0EA5E9?style=flat-square" alt="MCP" />
+  <img src="https://img.shields.io/badge/License-MITNC-6366F1?style=flat-square" alt="MITNC License" />
+</p>
+
+</div>
+
+Drizzling all workday and hoping for a few minutes' break in the rain to grab a coffee ☕️?  
+Stormy weekend and waiting to catch the exact pause in the rain to rush your dog 🐺 out for a quick bathroom break?  
+
+> Morning forecast: *"Rain stops for an hour at 1 PM in Shanghai."*  
+> *"I'm in Pudong—where exactly did the rain stop?!"*  
+> *"Weather forecast ☁️, get your timing right!"*
+
+---
+
+**WeatherPing** is a **proactive weather alert service**.  
+It pulls from cloud weather APIs and also supports connecting your own local weather sensors.
+
+Set up a rule in a single sentence:
+
+*"Create a weather watch for Zhangjiang, Pudong, Shanghai: if it's a rainy day, send me an alert when the rain stops."*
+
+<img src="docs/assets/hero-en-light.png" width="100%" alt="Alert that the rain has stopped and it is time to walk the dog" />
+
+<p align="center">
+  <strong><a href="#use-in-an-agent">Usage</a></strong> · <strong><a href="#plugin-support">Plugin Support</a></strong> · <strong><a href="#development">Development</a></strong> · <strong><a href="#license">License</a></strong>
+</p>
+
+---
+
+### Use in an Agent
+
+DeepSeek Harness is supported.
+
+Install the all-in-one bundle **`@local/weatherping`** directly—no need to start a separate background process—to get the animated weather orb, desktop popups, and an isolated weather session all at once:
+
+1. **Build the repository artifacts** (run at the repository root):
+
+```bash
+pnpm install && pnpm build
+```
+
+2. **Install the all-in-one plugin**:
+   - **Desktop DSH**: Open **Plugins → Add plugin** and select the **absolute path** to `.../integrations/dsh/weatherping`.
+   - **Web / Custom Profile**:
+
+```bash
+dsh plugin --profile web add /abs/path/to/weatherping/integrations/dsh/weatherping
+```
+
+3. **Start using it**:
+   - Click the floating **animated weather orb** to use "Enable office presets in one click" and quickly turn on "Sudden Rain Window Closing" (`突雨关窗`) and "High Wind Alert" (`大风提醒`) (**0 model tokens**).
+   - Or open the weather session and give instructions in natural language, for example: *"Set my location to Jinqiao, Pudong, Shanghai, and remind me 10 minutes before it rains between 17:30 and 19:00 on weekdays."*
+   - To adjust the default port (`8790`), data directory, or turn off desktop popups, refer to [`integrations/dsh/weatherping/README.en.md`](integrations/dsh/weatherping/README.en.md) and override them in your profile's `cordis.patch.yml`.
+
+### Use as a Service
+
+WeatherPing runs on a deterministic rule engine at its core (**0 model tokens** for background monitoring) and can be started standalone with any client that supports MCP or HTTP/SSE:
+
+```bash
+pnpm install && pnpm build
+pnpm weatherping serve
+```
+
+The service listens on `http://127.0.0.1:8790` by default (data directory `~/.weatherping`):
+
+- **Streamable HTTP MCP hosts**: connect directly to `http://127.0.0.1:8790/mcp`
+- **stdio MCP hosts**:
+
+```bash
+node packages/server/dist/cli.js stdio-proxy --url http://127.0.0.1:8790/mcp
+```
+
+- **Connect local climate sensors (optional)**: set `WEATHERPING_HOME_RAIN_TOKEN` and POST single-field JSON frames from your hardware to trigger real-time evaluation:
+
+```bash
+curl -X POST http://127.0.0.1:8790/v1/ingest/home-rain \
+  -H "Authorization: Bearer $WEATHERPING_HOME_RAIN_TOKEN" \
+  -H "content-type: application/json" \
+  -d '{"is_precipitating":1,"wind_speed":2.6}'
+```
+
+---
+
+## Plugin Support
+
+WeatherPing's core service is completely decoupled from any specific Agent runtime—any host supporting MCP or HTTP/SSE can connect directly.
+
+Currently supported on **DeepSeek Harness (DSH)** (`^0.3.0 || ^0.4.0`; choose **either** the all-in-one bundle **or** the atomic plugins—do not mix them):
+
+| Icon | Package | Role | Docs |
+| :---: | :--- | :--- | :--- |
+| <img src="integrations/dsh/weatherping/icon.svg" width="28" height="28" alt="weatherping" /> | **`@local/weatherping`** *(Recommended)* | All-in-one bundle (daemon + MCP + notifier + UI + isolated preset) | [中文](integrations/dsh/weatherping/README.md) · [EN](integrations/dsh/weatherping/README.en.md) |
+| <img src="integrations/dsh/weatherping-mcp/icon.svg" width="28" height="28" alt="weatherping-mcp" /> | **`@local/weatherping-mcp`** | Daemon lifecycle management & 10 MCP tools | [中文](integrations/dsh/weatherping-mcp/README.md) · [EN](integrations/dsh/weatherping-mcp/README.en.md) |
+| <img src="integrations/dsh/weatherping-notifier/icon.svg" width="28" height="28" alt="weatherping-notifier" /> | **`@local/weatherping-notifier`** | SSE event stream relay & native macOS/Windows desktop notifications | [中文](integrations/dsh/weatherping-notifier/README.md) · [EN](integrations/dsh/weatherping-notifier/README.en.md) |
+| <img src="integrations/dsh/weatherping-ui/icon.svg" width="28" height="28" alt="weatherping-ui" /> | **`@local/weatherping-ui`** | Animated weather orb, 0-model-token glance popover & flat session cards | [中文](integrations/dsh/weatherping-ui/README.md) · [EN](integrations/dsh/weatherping-ui/README.en.md) |
+
+---
+
+## Development
+
+Requires **Node.js >= 22** and **pnpm 12.18.0**:
+
+```bash
+# 1. Install dependencies and build frontend client.js and backend dist
+pnpm install && pnpm build
+
+# 2. Start the local service (default 127.0.0.1:8790)
+pnpm weatherping serve
+
+# 3. Check service health
+curl http://127.0.0.1:8790/healthz
+```
+
+If you modify frontend templates or styles under `integrations/dsh/weatherping-ui`, run `pnpm --filter @local/weatherping-ui build` to regenerate `client.js`.
+
+### File Architecture
+
+```text
+weatherping/
+├── packages/
+│   ├── core/          # L0: Pure rule engine, timelines, 28 weather variables & port contracts (zero runtime deps)
+│   ├── adapters/      # L1: open-meteo / caiyun / local hardware ingest / webhook / file storage
+│   ├── app/           # L2: Business service, scheduler, runtime snapshot & UI state mapping (only wiring imports adapters)
+│   └── server/        # L3: HTTP / SSE / Stateless MCP / stdio-proxy / CLI entry point
+├── integrations/dsh/  # DeepSeek Harness plugin family (all-in-one + mcp / notifier / ui atomic bundles)
+└── docs/              # Developer reference docs & visual assets
+```
+
+For full environment variables, HTTP/SSE APIs, the MCP tool list, and test and verification commands, see the **[Developer Reference](docs/DEVELOPMENT.en.md)** ([简体中文](docs/DEVELOPMENT.md)).
+
+---
+
+## License
+
+This project is open-sourced under the **[MITNC](https://github.com/the-shop/mitnc)** license (MIT License, excluding Anthropic and its affiliates). See [LICENSE](LICENSE) for the full terms.
