@@ -127,7 +127,7 @@ pnpm release:publish
    3. `@weatherping/dsh-notifier`
    4. `@weatherping/dsh-ui`
    5. `@weatherping/dsh`
-   - `--embed-readme` 会把 `README.md` 正文写进上传清单的 `readme` 字段。**必须加**：pnpm 默认只把 `README.md` 文件放进 tarball，而 npm 包页面的 Readme 页签读的是清单 `readme` 字段，不加会显示 "This package does not have a README"。
+   - `readmeFilename` 与 `--embed-readme` 双保险：pnpm 上传时虽会自动把 `README.md` 正文放进 `readme` 字段（`--embed-readme` 可提前放进打包清单），但**不会写 `readmeFilename`**。缺了它 registry 会把顶层 `readmeFilename` 记为 `""`，导致 npm 网页 Readme 页签空白。因此 5 个包的 `package.json` 都显式声明了 `"readmeFilename": "README.md"`，并由 `release:pack` 强制校验。
    - 不开启 `--publish-wait-timeout`（pnpm 默认是 `0` 即不等待）：避免 CDN 延迟或 npm 暂存发布导致“上传已受理但查不到”的假超时。npm 上传包时也不要求被依赖的版本当时已可下载。
 7. 如果 npm 账号开启了 2FA 且提示输入一次性验证码（OTP），按提示输入即可。**如果包被 npm 放入 Staged Packages（暂存区），脚本跑完后还需要人工 2FA 审批才会公开**，见下一节。
 
@@ -250,7 +250,7 @@ git push origin v1.0.0
 | `already exists on the registry` 或 npm `EPUBLISHCONFLICT` | 该版本号已经公开；npm 不允许覆盖同版本，必须把 5 个包版本号一起 bump 后重发（或用 `--skip` 跳过已公开的包） |
 | `Cannot publish over previously staged version` / `409` | 同名版本已在 Staged Packages 暂存队列里！不要重复上传；去网页批准（Approve）它，或用 `-- --skip <包名>` 只上传剩余未暂存的包 |
 | pnpm 显示已发布但 `npm view` / tarball 仍 404 | 包被放进了 Staged Packages 等待 2FA 批准；去 <https://www.npmjs.com/settings/woodpeckeranos/staged-packages> 查看并 Approve |
-| 包页显示 "This package does not have a README" | `pnpm publish` 需加 `--embed-readme`（脚本已加）。若该版本已发布则只能等下个版本带 README；若还在暂存区可直接 Reject 后用新版脚本重发同版本 |
+| 包页显示 "This package does not have a README"（但 `npm view readme` 有内容） | pnpm 上传清单只带 `readme` 正文、不带 `readmeFilename`，registry 把顶层 `readmeFilename` 置成 `""`，npm 网页因此不渲染。解法：5 个包声明 `"readmeFilename": "README.md"`（脚本 `release:pack` 已强制校验）并配合 `publish` 的 `--embed-readme` 双保险。已发布的旧版本清单不可原地改，需发新版本（如 `1.0.2`）生效 |
 | `ERR_PNPM_PUBLISH_AVAILABILITY_TIMEOUT` | 上传已被受理（或已暂存），只是 registry 立即可见性检查超时；**不要重发同版本**，先查公开 registry 和 Staged Packages（新版脚本默认不再开启等待，已避免此误报） |
 | 发到一半失败（例如后一个包报错） | 已上传或已暂存的包用 `-- --skip <包1,包2>` 跳过，只重跑剩余包（注意先确认失败那个包是不是其实已进暂存区） |
 | 干净克隆后本地 `import '@weatherping/server'` 失败 | 先确认执行过 `pnpm install && pnpm build`（server 本地入口在 `packages/server/dist/index.js`，`linkDirectory` 已设为 `false`，链接的是包根） |

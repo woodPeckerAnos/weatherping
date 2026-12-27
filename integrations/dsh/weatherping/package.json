@@ -1,6 +1,6 @@
 {
   "name": "@weatherping/dsh",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "description": "All-in-one WeatherPing bundle for DeepSeek Harness: in-process daemon, MCP tools, desktop notifications, weather orb UI, and isolated weather Agent preset.",
   "icon": "./icon.svg",
@@ -46,5 +46,6 @@
   },
   "publishConfig": {
     "access": "public"
-  }
+  },
+  "readmeFilename": "README.md"
 }

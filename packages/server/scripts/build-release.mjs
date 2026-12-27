@@ -60,6 +60,7 @@ const releaseManifest = {
   version: sourceManifest.version,
   description: sourceManifest.description,
   type: 'module',
+  readmeFilename: 'README.md',
   bin: { weatherping: 'cli.js' },
   exports: {
     '.': { types: './index.d.ts', default: './index.js' },

@@ -1,6 +1,6 @@
 {
   "name": "@weatherping/dsh-ui",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "description": "A calm draggable WeatherPing orb, zero-token glance controls, and an isolated weather Agent session for DeepSeek Harness.",
   "icon": "./icon.svg",
@@ -63,5 +63,6 @@
   },
   "publishConfig": {
     "access": "public"
-  }
+  },
+  "readmeFilename": "README.md"
 }

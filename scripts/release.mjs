@@ -55,6 +55,9 @@ function assertManifestSafe(manifest, expected, tarballFiles, version) {
   if (manifest.private === true) throw new Error(`${manifest.name}: private:true must not appear in packed manifest`);
   if (manifest.name !== expected.name) throw new Error(`Packed name mismatch: ${manifest.name} !== ${expected.name}`);
   if (manifest.version !== version) throw new Error(`Packed version mismatch for ${manifest.name}: ${manifest.version} !== ${version}`);
+  if (manifest.readmeFilename !== 'README.md') {
+    throw new Error(`${manifest.name}: readmeFilename must be "README.md" (pnpm publish omits it otherwise, hiding the npm README tab)`);
+  }
 
   for (const key of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
     for (const [dep, range] of Object.entries(manifest[key] ?? {})) {
