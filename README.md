@@ -8,6 +8,7 @@
 
 <p>
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 22" />
+  <a href="https://www.npmjs.com/package/@weatherping/dsh"><img src="https://img.shields.io/npm/v/@weatherping/dsh?style=flat-square&logo=npm&label=npm&color=CB3837" alt="npm @weatherping/dsh" /></a>
   <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP%20%2F%20stdio-0EA5E9?style=flat-square" alt="MCP" />
   <img src="https://img.shields.io/badge/License-MITNC-6366F1?style=flat-square" alt="MITNC License" />
 </p>
@@ -40,19 +41,24 @@
 
 ### 在 Agent 中使用
 
-已支持 DeepSeek Harness 
+已支持 **DeepSeek Harness (DSH)**，插件已上架 npm。推荐直接安装一体化聚合包 [`@weatherping/dsh`](https://www.npmjs.com/package/@weatherping/dsh)（会自动安装依赖的 `@weatherping/server`），无需 clone 仓库、无需本地构建，即可同时获得动态天气球、桌面弹窗与独立天气会话：
 
-直接安装一体化聚合包 **`@weatherping/dsh`**，无需手动另起后台进程，即可同时获得动态天气球、桌面弹窗与独立天气会话：
-
-1. **从 npm 直接安装（推荐，无需本地构建）**：
-   - **Desktop DSH**：打开 **Plugins → Add plugin**，填入包名 `@weatherping/dsh`（或让 Agent 通过 `plugin_manager` 的 `install_bundle` 安装 `@weatherping/dsh`）。
-   - **Web / 自建 Profile**：
+1. **从 npm 安装（推荐）**：
+   - **Desktop DSH（应用内安装）**：打开 **Plugins → Add plugin**，输入 npm 包名 `@weatherping/dsh` 并按确认框安装；或直接对 Agent 说“帮我安装 npm 插件 `@weatherping/dsh`”（底层走 `plugin_manager` 的 `install_bundle`）。
+     > Desktop 的 `desktop` profile 由 Electron 独占管理，外部 `dsh plugin --profile desktop ...` 会被拒绝，请直接用应用内界面或 Agent 安装。
+   - **Web / 自建 Profile（CLI）**：在 `dsh` 与 `pnpm` 均位于 `PATH` 的环境中执行（`--profile` 写在 `add` 之前）：
 
 ```bash
 dsh plugin --profile web add @weatherping/dsh
 ```
 
-   > 按需安装原子插件则用 `dsh plugin --profile web add @weatherping/dsh-mcp @weatherping/dsh-notifier @weatherping/dsh-ui`。聚合包与三个原子包**二选一，请勿混装**。
+   如不想装聚合包、按需组合三个原子插件，执行：
+
+```bash
+dsh plugin --profile web add @weatherping/dsh-mcp @weatherping/dsh-notifier @weatherping/dsh-ui
+```
+
+   > **二选一，请勿混装**：聚合包与三个原子包的行 `id` 重叠且无互斥守卫。默认安装 npm `latest` 版本；如需锁定版本，在包名后追加 `@版本号`（例如 `包名@1.0.2`）。
 
 2. **或者：从本地源码安装（开发调试）**：
 
@@ -66,6 +72,7 @@ pnpm install && pnpm build
    - **Web / 自建 Profile**：
 
 ```bash
+# 聚合包
 dsh plugin --profile web add /abs/path/to/weatherping/integrations/dsh/weatherping
 ```
 
@@ -78,14 +85,22 @@ dsh plugin --profile web add /abs/path/to/weatherping/integrations/dsh/weatherpi
 
 WeatherPing 核心运行在确定性规则引擎上（巡查过程 **0 模型 Token**），可独立启动服务接入任意支持 MCP 或 HTTP/SSE 的客户端：
 
-直接从 npm 全局安装 `@weatherping/server`（已内联核心引擎与数据源适配器）：
+服务端包已上架 npm：[`@weatherping/server`](https://www.npmjs.com/package/@weatherping/server)（自包含内联了核心引擎与数据源适配器，提供 `weatherping` 命令）。
+
+- **方式 A：免安装直接运行（`npx`，注意用 `--package` 指定包名）**：
+
+```bash
+npx --package @weatherping/server weatherping serve
+```
+
+- **方式 B：全局安装 npm 包**：
 
 ```bash
 npm install -g @weatherping/server
 weatherping serve
 ```
 
-或在仓库源码中运行：
+- **方式 C：在仓库源码中运行**：
 
 ```bash
 pnpm install && pnpm build
@@ -94,12 +109,23 @@ pnpm weatherping serve
 
 服务默认监听 `http://127.0.0.1:8790`（数据目录 `~/.weatherping`）：
 
+- **健康检查**：`curl http://127.0.0.1:8790/healthz`（返回 `{ ok: true, ... }`）。
 - **Streamable HTTP MCP 宿主**：直接连接 `http://127.0.0.1:8790/mcp`
-- **stdio MCP 宿主**：
+- **stdio MCP 宿主**：全局安装后用 `weatherping stdio-proxy`（未全局安装用 `npx --package @weatherping/server weatherping stdio-proxy`）：
 
 ```bash
-node packages/server/dist/cli.js stdio-proxy --url http://127.0.0.1:8790/mcp
+weatherping stdio-proxy --url http://127.0.0.1:8790/mcp
 ```
+
+常用 CLI 子命令（仅支持空格分隔的 `--flag value` 且放在子命令之后）：
+
+```bash
+weatherping serve [--config <path>] [--data-dir <path>] [--host <host>] [--port <port>]
+weatherping evaluate                       # 在当前进程试算一次，不发送通知
+weatherping tick                           # 立即评估一次并实际派发通知、写入快照
+```
+
+> `evaluate` / `tick` 读写的是 `--data-dir` 下的本地快照文件，**不是 RPC 调用运行中的 daemon**。
 
 - **接入本地气候传感器（可选）**：设置 `WEATHERPING_HOME_RAIN_TOKEN` 后，硬件上报单字段 JSON 即可触发实时评估：
 
@@ -120,10 +146,12 @@ WeatherPing 核心服务完全与 Agent 运行平台解耦——任何支持 MCP
 
 | 图标 | 插件包 | 职责 | 文档 |
 | :---: | :--- | :--- | :--- |
-| <img src="integrations/dsh/weatherping/icon.svg" width="28" height="28" alt="weatherping" /> | **`@weatherping/dsh`** *(推荐)* | 一体化聚合包（daemon + MCP + 通知 + UI + 独立 Preset） | [中文](integrations/dsh/weatherping/README.md) · [EN](integrations/dsh/weatherping/README.en.md) |
-| <img src="integrations/dsh/weatherping-mcp/icon.svg" width="28" height="28" alt="weatherping-mcp" /> | **`@weatherping/dsh-mcp`** | Daemon 生命周期托管与 10 个 MCP 工具接入 | [中文](integrations/dsh/weatherping-mcp/README.md) · [EN](integrations/dsh/weatherping-mcp/README.en.md) |
-| <img src="integrations/dsh/weatherping-notifier/icon.svg" width="28" height="28" alt="weatherping-notifier" /> | **`@weatherping/dsh-notifier`** | SSE 事件流中继与 macOS/Windows 原生桌面通知 | [中文](integrations/dsh/weatherping-notifier/README.md) · [EN](integrations/dsh/weatherping-notifier/README.en.md) |
-| <img src="integrations/dsh/weatherping-ui/icon.svg" width="28" height="28" alt="weatherping-ui" /> | **`@weatherping/dsh-ui`** | 动态天气球、0 模型 Token 态势浮层与扁平会话卡片 | [中文](integrations/dsh/weatherping-ui/README.md) · [EN](integrations/dsh/weatherping-ui/README.en.md) |
+| <img src="integrations/dsh/weatherping/icon.svg" width="28" height="28" alt="weatherping" /> | [`@weatherping/dsh`](https://www.npmjs.com/package/@weatherping/dsh) *(推荐)* | 一体化聚合包（daemon + MCP + 通知 + UI + 独立 Preset） | [中文](integrations/dsh/weatherping/README.md) · [EN](integrations/dsh/weatherping/README.en.md) |
+| <img src="integrations/dsh/weatherping-mcp/icon.svg" width="28" height="28" alt="weatherping-mcp" /> | [`@weatherping/dsh-mcp`](https://www.npmjs.com/package/@weatherping/dsh-mcp) | Daemon 生命周期托管与 10 个 MCP 工具接入 | [中文](integrations/dsh/weatherping-mcp/README.md) · [EN](integrations/dsh/weatherping-mcp/README.en.md) |
+| <img src="integrations/dsh/weatherping-notifier/icon.svg" width="28" height="28" alt="weatherping-notifier" /> | [`@weatherping/dsh-notifier`](https://www.npmjs.com/package/@weatherping/dsh-notifier) | SSE 事件流中继与 macOS/Windows 原生桌面通知 | [中文](integrations/dsh/weatherping-notifier/README.md) · [EN](integrations/dsh/weatherping-notifier/README.en.md) |
+| <img src="integrations/dsh/weatherping-ui/icon.svg" width="28" height="28" alt="weatherping-ui" /> | [`@weatherping/dsh-ui`](https://www.npmjs.com/package/@weatherping/dsh-ui) | 动态天气球、0 模型 Token 态势浮层与扁平会话卡片 | [中文](integrations/dsh/weatherping-ui/README.md) · [EN](integrations/dsh/weatherping-ui/README.en.md) |
+
+独立服务端包（非 DSH 插件，供 CLI / 独立 daemon / 被 `dsh-mcp` 依赖使用）：[`@weatherping/server`](https://www.npmjs.com/package/@weatherping/server)。
 
 ---
 

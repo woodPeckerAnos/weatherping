@@ -8,6 +8,7 @@
 
 <p>
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 22" />
+  <a href="https://www.npmjs.com/package/@weatherping/dsh"><img src="https://img.shields.io/npm/v/@weatherping/dsh?style=flat-square&logo=npm&label=npm&color=CB3837" alt="npm @weatherping/dsh" /></a>
   <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP%20%2F%20stdio-0EA5E9?style=flat-square" alt="MCP" />
   <img src="https://img.shields.io/badge/License-MITNC-6366F1?style=flat-square" alt="MITNC License" />
 </p>
@@ -40,19 +41,24 @@ Set up a rule in a single sentence:
 
 ### Use in an Agent
 
-DeepSeek Harness is supported.
+Supported on **DeepSeek Harness (DSH)** and published on npm. Install the all-in-one bundle [`@weatherping/dsh`](https://www.npmjs.com/package/@weatherping/dsh) (it pulls in `@weatherping/server` automatically)—no repository clone or local build required—for the animated weather orb, desktop popups, and an isolated weather session all at once:
 
-Install the all-in-one bundle **`@weatherping/dsh`** directly—no need to start a separate background process—to get the animated weather orb, desktop popups, and an isolated weather session all at once:
-
-1. **Install from npm directly (recommended, no local build needed)**:
-   - **Desktop DSH**: Open **Plugins → Add plugin** and enter `@weatherping/dsh` (or ask the Agent to run `plugin_manager` `install_bundle` with `@weatherping/dsh`).
-   - **Web / Custom Profile**:
+1. **Install from npm (recommended)**:
+   - **Desktop DSH (in-app)**: Open **Plugins → Add plugin**, enter the npm package name `@weatherping/dsh`, and confirm the install; or simply ask the Agent to install npm plugin `@weatherping/dsh` (which uses `plugin_manager` `install_bundle`).
+     > Desktop's `desktop` profile is exclusively managed by Electron—external `dsh plugin --profile desktop ...` commands are refused. Use the in-app Plugins page or the Agent instead.
+   - **Web / Custom Profile (CLI)**: With `dsh` and `pnpm` on `PATH` (`--profile` goes before `add`):
 
 ```bash
 dsh plugin --profile web add @weatherping/dsh
 ```
 
-   > For the modular plugins instead: `dsh plugin --profile web add @weatherping/dsh-mcp @weatherping/dsh-notifier @weatherping/dsh-ui`. Choose **either** the all-in-one bundle **or** the atomic plugins—do not mix them.
+   Or install the three modular atomic plugins instead of the all-in-one bundle:
+
+```bash
+dsh plugin --profile web add @weatherping/dsh-mcp @weatherping/dsh-notifier @weatherping/dsh-ui
+```
+
+   > **Choose one, never mix both**: row IDs overlap with no mutual-exclusion guard. Default installs use npm `latest`; append `@<version>` to pin a specific version.
 
 2. **Or install from local source (for development)**:
 
@@ -66,6 +72,7 @@ pnpm install && pnpm build
    - **Web / Custom Profile**:
 
 ```bash
+# All-in-one bundle
 dsh plugin --profile web add /abs/path/to/weatherping/integrations/dsh/weatherping
 ```
 
@@ -78,14 +85,22 @@ dsh plugin --profile web add /abs/path/to/weatherping/integrations/dsh/weatherpi
 
 WeatherPing runs on a deterministic rule engine at its core (**0 model tokens** for background monitoring) and can be started standalone with any client that supports MCP or HTTP/SSE:
 
-Install `@weatherping/server` globally from npm (ships with the engine and adapters bundled in):
+Published on npm as [`@weatherping/server`](https://www.npmjs.com/package/@weatherping/server) (self-contained engine and adapters bundled in, providing the `weatherping` command):
+
+- **Option A: run without installing (`npx`, use `--package` because the binary name differs from the package name)**:
+
+```bash
+npx --package @weatherping/server weatherping serve
+```
+
+- **Option B: install globally from npm**:
 
 ```bash
 npm install -g @weatherping/server
 weatherping serve
 ```
 
-Or run from the repository source:
+- **Option C: run from the repository source**:
 
 ```bash
 pnpm install && pnpm build
@@ -94,12 +109,23 @@ pnpm weatherping serve
 
 The service listens on `http://127.0.0.1:8790` by default (data directory `~/.weatherping`):
 
+- **Health check**: `curl http://127.0.0.1:8790/healthz` (returns `{ ok: true, ... }`).
 - **Streamable HTTP MCP hosts**: connect directly to `http://127.0.0.1:8790/mcp`
-- **stdio MCP hosts**:
+- **stdio MCP hosts**: `weatherping stdio-proxy` after global install (or `npx --package @weatherping/server weatherping stdio-proxy`):
 
 ```bash
-node packages/server/dist/cli.js stdio-proxy --url http://127.0.0.1:8790/mcp
+weatherping stdio-proxy --url http://127.0.0.1:8790/mcp
 ```
+
+Common CLI subcommands (only space-separated `--flag value` after the subcommand):
+
+```bash
+weatherping serve [--config <path>] [--data-dir <path>] [--host <host>] [--port <port>]
+weatherping evaluate                       # trial-run once in the current process without notifying
+weatherping tick                           # evaluate immediately and dispatch notifications + persist snapshot
+```
+
+> `evaluate` / `tick` read and write the local snapshot files under `--data-dir`; they do **not** make an RPC call to a running daemon.
 
 - **Connect local climate sensors (optional)**: set `WEATHERPING_HOME_RAIN_TOKEN` and POST single-field JSON frames from your hardware to trigger real-time evaluation:
 
@@ -120,10 +146,12 @@ Currently supported on **DeepSeek Harness (DSH)** (`^0.3.0-rc.4 || ^0.4.0-0`; ch
 
 | Icon | Package | Role | Docs |
 | :---: | :--- | :--- | :--- |
-| <img src="integrations/dsh/weatherping/icon.svg" width="28" height="28" alt="weatherping" /> | **`@weatherping/dsh`** *(Recommended)* | All-in-one bundle (daemon + MCP + notifier + UI + isolated preset) | [中文](integrations/dsh/weatherping/README.md) · [EN](integrations/dsh/weatherping/README.en.md) |
-| <img src="integrations/dsh/weatherping-mcp/icon.svg" width="28" height="28" alt="weatherping-mcp" /> | **`@weatherping/dsh-mcp`** | Daemon lifecycle management & 10 MCP tools | [中文](integrations/dsh/weatherping-mcp/README.md) · [EN](integrations/dsh/weatherping-mcp/README.en.md) |
-| <img src="integrations/dsh/weatherping-notifier/icon.svg" width="28" height="28" alt="weatherping-notifier" /> | **`@weatherping/dsh-notifier`** | SSE event stream relay & native macOS/Windows desktop notifications | [中文](integrations/dsh/weatherping-notifier/README.md) · [EN](integrations/dsh/weatherping-notifier/README.en.md) |
-| <img src="integrations/dsh/weatherping-ui/icon.svg" width="28" height="28" alt="weatherping-ui" /> | **`@weatherping/dsh-ui`** | Animated weather orb, 0-model-token glance popover & flat session cards | [中文](integrations/dsh/weatherping-ui/README.md) · [EN](integrations/dsh/weatherping-ui/README.en.md) |
+| <img src="integrations/dsh/weatherping/icon.svg" width="28" height="28" alt="weatherping" /> | [`@weatherping/dsh`](https://www.npmjs.com/package/@weatherping/dsh) *(Recommended)* | All-in-one bundle (daemon + MCP + notifier + UI + isolated preset) | [中文](integrations/dsh/weatherping/README.md) · [EN](integrations/dsh/weatherping/README.en.md) |
+| <img src="integrations/dsh/weatherping-mcp/icon.svg" width="28" height="28" alt="weatherping-mcp" /> | [`@weatherping/dsh-mcp`](https://www.npmjs.com/package/@weatherping/dsh-mcp) | Daemon lifecycle management & 10 MCP tools | [中文](integrations/dsh/weatherping-mcp/README.md) · [EN](integrations/dsh/weatherping-mcp/README.en.md) |
+| <img src="integrations/dsh/weatherping-notifier/icon.svg" width="28" height="28" alt="weatherping-notifier" /> | [`@weatherping/dsh-notifier`](https://www.npmjs.com/package/@weatherping/dsh-notifier) | SSE event stream relay & native macOS/Windows desktop notifications | [中文](integrations/dsh/weatherping-notifier/README.md) · [EN](integrations/dsh/weatherping-notifier/README.en.md) |
+| <img src="integrations/dsh/weatherping-ui/icon.svg" width="28" height="28" alt="weatherping-ui" /> | [`@weatherping/dsh-ui`](https://www.npmjs.com/package/@weatherping/dsh-ui) | Animated weather orb, 0-model-token glance popover & flat session cards | [中文](integrations/dsh/weatherping-ui/README.md) · [EN](integrations/dsh/weatherping-ui/README.en.md) |
+
+Standalone server package (not a DSH bundle; for CLI / standalone daemon / pulled in by `dsh-mcp`): [`@weatherping/server`](https://www.npmjs.com/package/@weatherping/server).
 
 ---
 
