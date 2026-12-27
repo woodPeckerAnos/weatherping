@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none" role="img" aria-label="Offline or Stale" class="wpg-icon wpg-offline">
+  <title>Offline or Stale</title>
+  <defs>
+    <linearGradient id="wpg-of-cloud" x1="10" y1="14" x2="36" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#94A3B8"/>
+      <stop offset="100%" stop-color="#64748B"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .wpg-offline * { transform-box: fill-box; }
+    @keyframes wpg-of-blink { 0%,100% { opacity: .35; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.08); } }
+    .wpg-of-dot { transform-origin: center; animation: wpg-of-blink 2.2s ease-in-out infinite; }
+    @media (prefers-reduced-motion: reduce) {
+      .wpg-offline * { animation: none !important; }
+    }
+  </style>
+  <path d="M14.5 33h18.6a5.8 5.8 0 0 0 .7-11.55 8.5 8.5 0 0 0-16.2-1.95A6.2 6.2 0 0 0 14.5 33Z" fill="url(#wpg-of-cloud)" opacity="0.62"/>
+  <line x1="13.5" y1="36.5" x2="34.5" y2="15.5" stroke="#F59E0B" stroke-width="2.6" stroke-linecap="round"/>
+  <circle class="wpg-of-dot" cx="35.5" cy="34.5" r="3.4" fill="#F59E0B"/>
+</svg>

@@ -1,11 +1,17 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { scaleMotion } from './icon-motion.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 const manifest = JSON.parse(await read('assets/manifest.json'));
 const orbs = {};
 for (const { state, asset } of manifest.orbStates) orbs[state] = await read(`assets/${asset}`);
+const glyphs = {};
+for (const { state, asset } of manifest.iconStyles.glyph.states) glyphs[state] = scaleMotion(await read(`assets/${asset}`));
+for (const state of Object.keys(orbs)) {
+  if (!glyphs[state]) throw new Error(`Glyph icon style is missing state: ${state}`);
+}
 const badges = {};
 for (const [state, asset] of Object.entries(manifest.badges)) badges[state] = await read(`assets/${asset}`);
 const utils = (await read('lib/ui-utils.js')).replace(/^export /gm, '');
@@ -25,6 +31,7 @@ const locales = {
 };
 const replacements = {
   '/*__WEATHERPING_ORBS__*/': () => JSON.stringify(orbs),
+  '/*__WEATHERPING_GLYPHS__*/': () => JSON.stringify(glyphs),
   '/*__WEATHERPING_BADGES__*/': () => JSON.stringify(badges),
   '/*__WEATHERPING_BASE_CSS__*/': () => JSON.stringify(baseCss),
   '/*__WEATHERPING_COMPONENT_CSS__*/': () => JSON.stringify(componentCss),

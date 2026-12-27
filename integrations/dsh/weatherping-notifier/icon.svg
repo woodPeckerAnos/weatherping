@@ -1,5 +1,40 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
-  <path d="M8.5 24.5h17a5.5 5.5 0 0 0 .7-10.9A7.5 7.5 0 0 0 12 12.4a6.2 6.2 0 0 0-3.5 12.1Z" fill="#437fa3"/>
-  <path d="M18 17.5c-3 0-5 2.2-5 5.2v2.1l-1.4 2.1h12.8l-1.4-2.1v-2.1c0-3-2-5.2-5-5.2Z" fill="#fff"/>
-  <path d="M16.2 29.2a2 2 0 0 0 3.6 0" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none" role="img" aria-label="WeatherPing Notifier Plugin Icon" class="wpg-icon wpg-notifier">
+  <title>WeatherPing Notifier Plugin Icon</title>
+  <defs>
+    <linearGradient id="wpg-nt-bell" x1="11" y1="11" x2="35" y2="35" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="56%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="wpg-nt-ping" x1="31" y1="9" x2="40" y2="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .wpg-notifier * { transform-box: fill-box; }
+    @keyframes wpg-nt-sway { 0%,68%,100% { transform: rotate(0deg); } 74% { transform: rotate(5.5deg); } 80% { transform: rotate(-4.5deg); } 86% { transform: rotate(2.5deg); } 92% { transform: rotate(-1.2deg); } }
+    @keyframes wpg-nt-wave { 0%,55% { opacity: 0; transform: scale(.85); } 75% { opacity: .92; transform: scale(1.04); } 100% { opacity: 0; transform: scale(1.16); } }
+    @keyframes wpg-nt-dot { 0%,100% { transform: scale(1); } 74% { transform: scale(1.18); } }
+    .wpg-nt-body { transform-origin: 23px 10px; animation: wpg-nt-sway 4.8s ease-in-out infinite; }
+    .wpg-nt-arc { transform-origin: 34.5px 14px; animation: wpg-nt-wave 4.8s ease-out infinite; }
+    .wpg-nt-dot { transform-origin: center; animation: wpg-nt-dot 4.8s ease-in-out infinite; }
+    @media (prefers-reduced-motion: reduce) {
+      .wpg-notifier * { animation: none !important; }
+    }
+  </style>
+  <!-- Subtle chime ripple arc -->
+  <path class="wpg-nt-arc" d="M34.5 7.8a6.2 6.2 0 0 1 6.2 6.2" stroke="#F59E0B" stroke-width="2.1" stroke-linecap="round"/>
+  <g class="wpg-nt-body">
+    <!-- Bell top crown -->
+    <circle cx="23" cy="10.2" r="2.2" fill="#38BDF8"/>
+    <!-- Sculpted bell dome -->
+    <path d="M23 12c-5.4 0-9.6 4.1-9.6 9.6v5.2c0 1.4-.7 2.8-1.9 3.6-.8.5-.4 1.8.6 1.8h21.8c1 0 1.4-1.3.6-1.8-1.2-.8-1.9-2.2-1.9-3.6v-5.2c0-5.5-4.2-9.6-9.6-9.6Z" fill="url(#wpg-nt-bell)"/>
+    <!-- Subtle inner highlight crescent -->
+    <path d="M17.2 21.8c0-3.1 2-5.4 4.8-5.8" stroke="#E0F2FE" stroke-width="1.9" stroke-linecap="round" opacity="0.65"/>
+    <!-- Weather raindrop clapper -->
+    <path d="M23 34.2c0 0-3 3.2-3 4.8a3 3 0 0 0 6 0c0-1.6-3-4.8-3-4.8Z" fill="#22D3EE"/>
+  </g>
+  <!-- Active alert notification dot -->
+  <circle class="wpg-nt-dot" cx="34.5" cy="14" r="3.4" fill="url(#wpg-nt-ping)"/>
 </svg>

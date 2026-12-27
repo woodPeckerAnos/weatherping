@@ -47,6 +47,19 @@ Host 侧插件 config 也可选填 `mcpUrl`（覆盖 `WEATHERPING_MCP_URL`）、
 
 规则开关与办公预设是经 Host 的一次显式 MCP 调用，不使用模型。后台状态变化只依赖同源 SSE 的 `weather_snapshot`，没有前端 MCP 轮询。非降水/断线类天空态切换防抖 30 秒，降水、雷暴、断线与恢复立即反映。`stale` 只在 daemon 没有任何处于 `staleAfterMinutes` 有效期内的观测时为真，调度器会在源过期边界主动唤醒并推送新快照。
 
+## 图标样式
+
+天气球的 11 个状态图标有两套，在态势浮层底部的「图标样式」开关切换，选择记在浏览器 `localStorage`（`weatherping.iconStyle.v1`），默认始终是 `orb`。
+
+| 样式 | 素材 | 说明 |
+| --- | --- | --- |
+| `orb`（默认） | `assets/icons/*.svg` | 64px 带底盘的天气球，保持现状 |
+| `glyph` | `assets/icons-glyph/*.svg` | 48px 去底盘动态矢量图标，透明底，Light/Dark 通用 |
+
+两套共用同一套动效预算：`--wp-speed`（常态 1.85、悬停 0.85）、页面隐藏时暂停、`prefers-reduced-motion` 关闭动画。glyph 素材按原型保留固定时长，构建时由 `scripts/icon-motion.mjs` 只把关键帧时长换算成 `calc(<时长> * var(--wp-speed, 1))`，延迟和源文件不变。状态覆盖由构建脚本与 `test/icon-styles.test.js` 校验，缺任何一个状态都会让构建失败。
+
+DSH 插件列表里的图标是静态文件（按 `<img>` 读取），不受这个开关影响：四个 bundle 的 `icon.svg` 使用家族原型的 brand / mcp / notifier / ui 图标。glyph 套装里的品牌标与聚合包的 `integrations/dsh/weatherping/icon.svg` 是同一个图标，没有重复放进 `assets/`。
+
 ## 静音与边界
 
 “静音 1h”在浏览器记录到期时间，并通过 `/api/weatherping/mute` 调用 notifier 的 Host 服务（`weatherpingNotifier`）。静音期间不展开预警胶囊、不弹桌面通知；规则与 daemon 继续运行。显式配置的 `WEATHERPING_DSH_SESSION_ID` 会话渠道不属于桌面静音范围。再次点击可恢复；请求失败会回滚到原状态并在浮层显示原因。未安装 notifier 时静音只作用于球体。Host 重启会重置 notifier 的静音状态；已经交给操作系统的通知无法召回。

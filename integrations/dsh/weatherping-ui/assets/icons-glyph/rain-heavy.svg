@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none" role="img" aria-label="Heavy Rain" class="wpg-icon wpg-rain-heavy">
+  <title>Heavy Rain</title>
+  <defs>
+    <linearGradient id="wpg-rh-cloud" x1="10" y1="9" x2="38" y2="29" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="55%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#4338CA"/>
+    </linearGradient>
+    <linearGradient id="wpg-rh-streak" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .wpg-rain-heavy * { transform-box: fill-box; }
+    @keyframes wpg-rh-fall { 0% { transform: translate(2px, -5px); opacity: 0; } 20% { opacity: 1; } 82% { opacity: .9; } 100% { transform: translate(-3.2px, 9px); opacity: 0; } }
+    .wpg-rh-1 { animation: wpg-rh-fall 1.1s linear infinite; }
+    .wpg-rh-2 { animation: wpg-rh-fall 1.1s linear .22s infinite; }
+    .wpg-rh-3 { animation: wpg-rh-fall 1.1s linear .44s infinite; }
+    .wpg-rh-4 { animation: wpg-rh-fall 1.1s linear .66s infinite; }
+    .wpg-rh-5 { animation: wpg-rh-fall 1.1s linear .88s infinite; }
+    @media (prefers-reduced-motion: reduce) {
+      .wpg-rain-heavy * { animation: none !important; }
+    }
+  </style>
+  <g stroke="url(#wpg-rh-streak)" stroke-width="2.2" stroke-linecap="round">
+    <line class="wpg-rh-1" x1="14.5" y1="32.5" x2="12.5" y2="38.5"/>
+    <line class="wpg-rh-2" x1="20" y1="32.5" x2="18" y2="39"/>
+    <line class="wpg-rh-3" x1="25.5" y1="32.5" x2="23.5" y2="38.5"/>
+    <line class="wpg-rh-4" x1="31" y1="32.5" x2="29" y2="39"/>
+    <line class="wpg-rh-5" x1="36" y1="32.5" x2="34.2" y2="38"/>
+  </g>
+  <path d="M14 29.8h20a6.2 6.2 0 0 0 .8-12.35 9.1 9.1 0 0 0-17.4-2.1 6.6 6.6 0 0 0-3.4 14.45Z" fill="url(#wpg-rh-cloud)"/>
+</svg>

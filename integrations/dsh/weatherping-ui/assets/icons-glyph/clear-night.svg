@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none" role="img" aria-label="Clear Night" class="wpg-icon wpg-clear-night">
+  <title>Clear Night</title>
+  <defs>
+    <linearGradient id="wpg-cn-moon" x1="12" y1="10" x2="36" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="55%" stop-color="#4F46E5"/>
+      <stop offset="100%" stop-color="#3730A3"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .wpg-clear-night * { transform-box: fill-box; }
+    @keyframes wpg-cn-float { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-1.4px); } }
+    @keyframes wpg-cn-twinkle { 0%,100% { transform: scale(.78); opacity: .35; } 50% { transform: scale(1.12); opacity: 1; } }
+    .wpg-cn-moon { animation: wpg-cn-float 5.2s ease-in-out infinite; }
+    .wpg-cn-s1 { transform-origin: center; animation: wpg-cn-twinkle 3.2s ease-in-out infinite; }
+    .wpg-cn-s2 { transform-origin: center; animation: wpg-cn-twinkle 4.0s ease-in-out 1.2s infinite; }
+    @media (prefers-reduced-motion: reduce) {
+      .wpg-clear-night * { animation: none !important; }
+    }
+  </style>
+  <g class="wpg-cn-moon">
+    <path d="M27.6 11.4a12.8 12.8 0 1 0 10.6 18.2 10.4 10.4 0 1 1-10.6-18.2Z" fill="url(#wpg-cn-moon)"/>
+  </g>
+  <path class="wpg-cn-s1" d="M35.5 10l1 2.7 2.7 1-2.7 1-1 2.7-1-2.7-2.7-1 2.7-1 1-2.7Z" fill="#38BDF8"/>
+  <circle class="wpg-cn-s2" cx="38.5" cy="21" r="1.8" fill="#818CF8"/>
+</svg>

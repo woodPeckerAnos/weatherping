@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none" role="img" aria-label="Fog and Haze" class="wpg-icon wpg-fog-haze">
+  <title>Fog and Haze</title>
+  <defs>
+    <linearGradient id="wpg-fg-bar1" x1="9" y1="0" x2="39" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#94A3B8" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#60A5FA" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#94A3B8" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="wpg-fg-bar2" x1="7" y1="0" x2="41" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#64748B" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#3B82F6" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#64748B" stop-opacity="0.45"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .wpg-fog-haze * { transform-box: fill-box; }
+    @keyframes wpg-fg-a { 0%,100% { transform: translateX(-2px); opacity: .72; } 50% { transform: translateX(2px); opacity: 1; } }
+    @keyframes wpg-fg-b { 0%,100% { transform: translateX(2px); opacity: .68; } 50% { transform: translateX(-2px); opacity: .98; } }
+    .wpg-fg-1 { animation: wpg-fg-a 6s ease-in-out infinite; }
+    .wpg-fg-2 { animation: wpg-fg-b 7.2s ease-in-out infinite; }
+    .wpg-fg-3 { animation: wpg-fg-a 8s ease-in-out .8s infinite; }
+    @media (prefers-reduced-motion: reduce) {
+      .wpg-fog-haze * { animation: none !important; }
+    }
+  </style>
+  <circle cx="24" cy="17.5" r="7.2" fill="#FBBF24" opacity="0.58"/>
+  <rect class="wpg-fg-1" x="10" y="20.5" width="28" height="3.6" rx="1.8" fill="url(#wpg-fg-bar1)"/>
+  <rect class="wpg-fg-2" x="8" y="27.2" width="32" height="3.8" rx="1.9" fill="url(#wpg-fg-bar2)"/>
+  <rect class="wpg-fg-3" x="12" y="34" width="24" height="3.4" rx="1.7" fill="url(#wpg-fg-bar1)"/>
+</svg>

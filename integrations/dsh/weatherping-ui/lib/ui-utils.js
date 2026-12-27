@@ -47,6 +47,22 @@ export function namespaceSvg(svg, prefix) {
   return result;
 }
 
+/** Icon style sets the orb can draw; the orb set stays the default. */
+export const ICON_STYLE_KEY = 'weatherping.iconStyle.v1';
+export const DEFAULT_ICON_STYLE = 'orb';
+export const ICON_STYLES = ['orb', 'glyph'];
+
+/** Only a known style name survives; anything else falls back to the default. */
+export function resolveIconStyle(value) {
+  return ICON_STYLES.includes(value) ? value : DEFAULT_ICON_STYLE;
+}
+
+/** The remembered style choice, or the default when storage is unavailable. */
+export function storedIconStyle() {
+  try { return resolveIconStyle(localStorage.getItem(ICON_STYLE_KEY)); }
+  catch { return DEFAULT_ICON_STYLE; }
+}
+
 /** Incremental SSE parser shared by the browser transport tests. */
 export class SseParser {
   constructor(onEvent) {

@@ -5,6 +5,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement;
     const { useCallback, useEffect, useMemo, useRef, useState } = React;
     const ORBS = /*__WEATHERPING_ORBS__*/;
+    const GLYPHS = /*__WEATHERPING_GLYPHS__*/;
     const BADGES = /*__WEATHERPING_BADGES__*/;
     const BASE_CSS = /*__WEATHERPING_BASE_CSS__*/;
     const COMPONENT_CSS = /*__WEATHERPING_COMPONENT_CSS__*/;
@@ -55,9 +56,12 @@ window.__ModuleLoader__.load({
       return { side, x: side === 'right' ? window.innerWidth - 64 : 20, y, ratio: y / window.innerHeight };
     }
 
-    function Artwork({ state, badge = false, className = '' }) {
+    const ICON_ARTWORK = { orb: ORBS, glyph: GLYPHS };
+    const ICON_STYLE_LABELS = { orb: 'iconStyleOrb', glyph: 'iconStyleGlyph' };
+
+    function Artwork({ state, badge = false, className = '', iconStyle = DEFAULT_ICON_STYLE }) {
       const id = React.useId().replace(/:/g, '');
-      const source = badge ? BADGES[state] : ORBS[state];
+      const source = badge ? BADGES[state] : (ICON_ARTWORK[iconStyle] || ORBS)[state];
       const html = useMemo(() => source ? namespaceSvg(source, `wp-${id}`) : '', [source, id]);
       return h('span', { className, 'aria-hidden': true, dangerouslySetInnerHTML: { __html: html } });
     }
@@ -66,6 +70,16 @@ window.__ModuleLoader__.load({
       return h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, 'aria-hidden': true },
         h('path', { d: 'M18 9a6 6 0 0 0-12 0c0 7-3 7-3 7h18s-3 0-3-7M10 20h4', strokeLinecap: 'round', strokeLinejoin: 'round' }),
         muted ? h('path', { d: 'M4 4l16 16', strokeLinecap: 'round' }) : null);
+    }
+
+    function IconStyleSwitch({ value, onChange, t }) {
+      return h('div', { className: 'wp-style-row' },
+        h('span', { className: 'wp-style-label' }, t('iconStyle')),
+        h('div', { className: 'wp-style-switch', role: 'group', 'aria-label': t('iconStyle') },
+          ICON_STYLES.map((style) => h('button', {
+            key: style, type: 'button', className: 'wp-style-option',
+            'aria-pressed': value === style, onClick: () => onChange(style),
+          }, t(ICON_STYLE_LABELS[style])))));
     }
 
     function Markdown({ text }) {
@@ -84,7 +98,7 @@ window.__ModuleLoader__.load({
         .map((entry) => entry.rule);
     }
 
-    function WeatherOrb({ anchorRef, triggerRef, position, dragging, snapping, motion, alerting, alertText, unread, state, source, tip, popoverOpen, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onKeyDown, t, children }) {
+    function WeatherOrb({ anchorRef, triggerRef, position, dragging, snapping, motion, alerting, alertText, unread, state, iconStyle, source, tip, popoverOpen, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onKeyDown, t, children }) {
       const badge = unread || alerting ? 'alert' : source === 'hardware' || source === 'cloud' ? source : null;
       return h('div', {
         ref: anchorRef,
@@ -103,7 +117,7 @@ window.__ModuleLoader__.load({
           onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onKeyDown,
         },
           h('span', { className: 'wp-orb-visual' },
-            h(Artwork, { state, className: 'wp-orb-art' }),
+            h(Artwork, { state, iconStyle, className: 'wp-orb-art' }),
             badge ? h(Artwork, { state: badge, badge: true, className: 'wp-orb-badge' }) : null),
           h('span', { className: 'wp-alert-text', 'aria-live': 'polite' }, alertText)),
         h('span', { className: 'wp-hover-tip', 'aria-hidden': true }, tip),
@@ -134,7 +148,7 @@ window.__ModuleLoader__.load({
         h('button', { type: 'button', className: 'wp-entry-go', onClick: open }, t('openSession')));
     }
 
-    function WeatherGlancePopover({ snapshot, connected, orbState, notification, muted, mutePending, rulesPending, controlError, onMute, onToggle, onPreset, onOpenSession, anchorRef, t }) {
+    function WeatherGlancePopover({ snapshot, connected, orbState, iconStyle, onIconStyle, notification, muted, mutePending, rulesPending, controlError, onMute, onToggle, onPreset, onOpenSession, anchorRef, t }) {
       const [expanded, setExpanded] = useState(false);
       const rules = snapshot.activeRules;
       const ordered = orderedRules(rules);
@@ -161,7 +175,7 @@ window.__ModuleLoader__.load({
       return h('section', { className: `wp-popover${compact ? ' is-compact' : ''}`, 'aria-label': t('glance'), style: { maxHeight: `${Math.floor(maxHeight)}px` } },
         h('div', { className: 'wp-pop-hero' },
           h('div', { className: 'wp-pop-hero-main' },
-            h(Artwork, { state: orbState, className: 'wp-pop-orb' }),
+            h(Artwork, { state: orbState, iconStyle, className: 'wp-pop-orb' }),
             h('div', null,
               h('div', { className: 'wp-pop-temp' }, temperature === undefined ? '—°' : `${Math.round(temperature)}°`),
               h('div', {
@@ -199,7 +213,8 @@ window.__ModuleLoader__.load({
               })))),
         controlError ? h('div', { className: 'wp-control-error', role: 'status' }, controlError) : null,
         h('hr', { className: 'wp-divider' }),
-        h(WeatherSessionTrigger, { onOpen: onOpenSession, t }));
+        h(WeatherSessionTrigger, { onOpen: onOpenSession, t }),
+        h(IconStyleSwitch, { value: iconStyle, onChange: onIconStyle, t }));
     }
 
     function TaskCard({ card, engine, onToggle, pending, t }) {
@@ -300,6 +315,7 @@ window.__ModuleLoader__.load({
       const [dragging, setDragging] = useState(false);
       const [snapping, setSnapping] = useState(false);
       const [motion, setMotion] = useState(document.hidden ? 'paused' : 'calm');
+      const [iconStyle, setIconStyle] = useState(storedIconStyle);
       const [alertText, setAlertText] = useState('');
       const [unread, setUnread] = useState(false);
       const [notificationToReveal, setNotificationToReveal] = useState(null);
@@ -378,6 +394,11 @@ window.__ModuleLoader__.load({
         setMutedUntil(result.mutedUntil);
         mutedRef.current = result.mutedUntil;
         try { localStorage.setItem(MUTE_KEY, String(result.mutedUntil)); } catch { /* memory state is enough */ }
+      }, []);
+
+      const onIconStyle = useCallback((next) => {
+        setIconStyle(next);
+        try { localStorage.setItem(ICON_STYLE_KEY, next); } catch { /* memory state is enough */ }
       }, []);
 
       const onNotification = useCallback((notification) => {
@@ -648,12 +669,12 @@ window.__ModuleLoader__.load({
         h('style', null, SESSION_CSS),
         h(WeatherOrb, {
           anchorRef, triggerRef, position, dragging, snapping, motion, alerting: Boolean(alertText), alertText, unread,
-          state: orbState, source: snapshot.sourcePrimary, tip, popoverOpen,
+          state: orbState, iconStyle, source: snapshot.sourcePrimary, tip, popoverOpen,
           onPointerDown, onPointerMove, onPointerUp,
           onPointerCancel: () => { if (dragRef.current) { dragRef.current = null; snapToEdge(); } },
           onKeyDown: (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); togglePopover(); } }, t,
         }, popoverOpen ? h(WeatherGlancePopover, {
-          snapshot, connected, orbState, muted, mutePending, rulesPending, controlError,
+          snapshot, connected, orbState, iconStyle, onIconStyle, muted, mutePending, rulesPending, controlError,
           onMute, onToggle, onPreset, onOpenSession: openSession, anchorRef, t,
           notification: notificationToReveal,
         }) : null),

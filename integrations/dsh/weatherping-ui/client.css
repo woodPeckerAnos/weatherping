@@ -193,7 +193,7 @@
 .wp-snooze:disabled { opacity: .6; cursor: wait; }
 .wp-snooze svg { width: 15px; height: 15px; }
 .wp-text-button:focus-visible, .wp-entry-go:focus-visible, .wp-link-subtle:focus-visible,
-.wp-snooze:focus-visible, .wp-switch:focus-visible {
+.wp-snooze:focus-visible, .wp-switch:focus-visible, .wp-style-option:focus-visible {
   outline: 2px solid var(--wp-ring);
   outline-offset: 2px;
   border-radius: 8px;
@@ -294,6 +294,37 @@
   overflow-wrap: anywhere;
 }
 
+/* Icon style switch: a quiet footer row under the session entry; the orb set stays the default. */
+.wp-style-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--wp-copy-tertiary);
+  font-size: 11.5px;
+  line-height: 18px;
+}
+.wp-style-switch { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--wp-subtle); }
+.wp-style-option {
+  appearance: none;
+  border: 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--wp-copy-muted);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 16px;
+  cursor: pointer;
+  transition: color 150ms ease, background 150ms ease;
+}
+.wp-style-option:hover { color: var(--wp-copy); }
+.wp-style-option[aria-pressed="true"] {
+  background: var(--wp-panel);
+  color: var(--wp-copy);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
 /* =====================================================================
  * LAYER 2: Weather session drawer — de-bubbled, one column
  * ===================================================================== */
@@ -347,5 +378,5 @@
   .wp-switch::before { inset: -13px -6px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .wp-orb-anchor.is-snapping, .wp-alert-text, .wp-pop-entry, .wp-switch, .wp-switch::after { transition: none !important; }
+  .wp-orb-anchor.is-snapping, .wp-alert-text, .wp-pop-entry, .wp-switch, .wp-switch::after, .wp-style-option { transition: none !important; }
 }

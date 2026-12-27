@@ -1,11 +1,30 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "WeatherPing DSH UI static asset mapping aligned with WeatherPing v1 daemon state",
   "assetsBasePath": "./",
   "motionBudget": {
     "calmOfficeDefault": "--wp-speed: 1.85 on idle; pause via data-motion='paused' when document.hidden === true",
     "alertWindowSeconds": 6,
     "hoverUpgrade": "--wp-speed: 0.85 full fluid animation + glance metrics"
+  },
+  "iconStyles": {
+    "default": "orb",
+    "glyph": {
+      "label": "Containerless animated vector glyphs with a transparent background; the brand mark of this set is the all-in-one bundle icon",
+      "states": [
+        { "state": "standby", "asset": "icons-glyph/standby-idle.svg" },
+        { "state": "offline", "asset": "icons-glyph/offline-stale.svg" },
+        { "state": "thunderstorm", "asset": "icons-glyph/thunderstorm.svg" },
+        { "state": "rain-heavy", "asset": "icons-glyph/rain-heavy.svg" },
+        { "state": "rain-light", "asset": "icons-glyph/rain-light.svg" },
+        { "state": "snow", "asset": "icons-glyph/snow.svg" },
+        { "state": "windy", "asset": "icons-glyph/windy.svg" },
+        { "state": "fog-haze", "asset": "icons-glyph/fog-haze.svg" },
+        { "state": "cloudy", "asset": "icons-glyph/cloudy.svg" },
+        { "state": "clear-night", "asset": "icons-glyph/clear-night.svg" },
+        { "state": "clear-day", "asset": "icons-glyph/clear-day.svg" }
+      ]
+    }
   },
   "orbStates": [
     {

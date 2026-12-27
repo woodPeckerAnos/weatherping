@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none" role="img" aria-label="Light Rain" class="wpg-icon wpg-rain-light">
+  <title>Light Rain</title>
+  <defs>
+    <linearGradient id="wpg-rl-cloud" x1="10" y1="10" x2="36" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="60%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="wpg-rl-drop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .wpg-rain-light * { transform-box: fill-box; }
+    @keyframes wpg-rl-fall { 0% { transform: translate(1.2px, -4px); opacity: 0; } 22% { opacity: 1; } 80% { opacity: .9; } 100% { transform: translate(-2px, 7.5px); opacity: 0; } }
+    @keyframes wpg-rl-cloud { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-1px); } }
+    .wpg-rl-c { animation: wpg-rl-cloud 5.5s ease-in-out infinite; }
+    .wpg-rl-d1 { animation: wpg-rl-fall 1.7s linear infinite; }
+    .wpg-rl-d2 { animation: wpg-rl-fall 1.7s linear .56s infinite; }
+    .wpg-rl-d3 { animation: wpg-rl-fall 1.7s linear 1.12s infinite; }
+    @media (prefers-reduced-motion: reduce) {
+      .wpg-rain-light * { animation: none !important; }
+    }
+  </style>
+  <g stroke="url(#wpg-rl-drop)" stroke-width="2.5" stroke-linecap="round">
+    <line class="wpg-rl-d1" x1="17.5" y1="33.5" x2="16.2" y2="38.2"/>
+    <line class="wpg-rl-d2" x1="24.5" y1="34" x2="23.2" y2="38.8"/>
+    <line class="wpg-rl-d3" x1="31.5" y1="33.5" x2="30.2" y2="38.2"/>
+  </g>
+  <g class="wpg-rl-c">
+    <path d="M14.5 30.5h19a6.2 6.2 0 0 0 .8-12.35 9 9 0 0 0-17.2-2.05 6.6 6.6 0 0 0-2.6 14.4Z" fill="url(#wpg-rl-cloud)"/>
+  </g>
+</svg>
