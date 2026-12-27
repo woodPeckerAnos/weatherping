@@ -1,4 +1,4 @@
-import { DaemonError, callDaemonTool, officePresetRules, resolveDaemonConfig } from './lib/daemon.js';
+import { DaemonError, callDaemonTool, officePresetRules, resolveDaemonConfig, resolveDaemonHeaders } from './lib/daemon.js';
 
 export const name = 'weatherping-ui';
 
@@ -39,13 +39,13 @@ function unreachable(error) {
 
 /**
  * Owner-only exact routes below `/api`. The page reaches the daemon only
- * through its own DSH origin, so the bearer token never enters the browser and
- * the page needs no cross-origin access to the daemon.
+ * through its own DSH origin, so tokens and custom auth headers never enter
+ * the browser and the page needs no cross-origin access to the daemon.
  */
 export function createRoutes(daemon, dependencies = {}) {
   const fetcher = dependencies.fetch ?? fetch;
   const getNotifier = dependencies.getNotifier ?? (() => undefined);
-  const authorization = daemon.token ? { authorization: `Bearer ${daemon.token}` } : {};
+  const authHeaders = resolveDaemonHeaders(daemon);
   return [
     {
       path: '/api/weatherping/stream',
@@ -55,7 +55,7 @@ export function createRoutes(daemon, dependencies = {}) {
         let upstream;
         try {
           upstream = await fetcher(`${daemon.baseUrl}/v1/notifications/stream`, {
-            headers: { accept: 'text/event-stream', ...authorization },
+            headers: { accept: 'text/event-stream', ...authHeaders },
             signal: request.signal,
           });
         } catch (error) {
@@ -82,7 +82,7 @@ export function createRoutes(daemon, dependencies = {}) {
           return json({ error: 'invalid request' }, 400);
         }
         const payload = await callDaemonTool({
-          mcpUrl: daemon.mcpUrl, token: daemon.token, fetcher, signal: request.signal,
+          mcpUrl: daemon.mcpUrl, token: daemon.token, headers: daemon.headers, fetcher, signal: request.signal,
           name: 'weatherping_rule_toggle', args: { id: body.id, enabled: body.enabled },
         });
         return json({ ok: true, rule: payload?.rule ?? null });
@@ -97,7 +97,7 @@ export function createRoutes(daemon, dependencies = {}) {
         try {
           for (const rule of officePresetRules()) {
             await callDaemonTool({
-              mcpUrl: daemon.mcpUrl, token: daemon.token, fetcher, signal: request.signal,
+              mcpUrl: daemon.mcpUrl, token: daemon.token, headers: daemon.headers, fetcher, signal: request.signal,
               name: 'weatherping_rule_upsert', args: rule,
             });
             created.push(rule.name);

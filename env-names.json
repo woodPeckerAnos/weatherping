@@ -44,10 +44,5 @@
       }
     }
   },
-  "literalExceptions": [
-    {
-      "path": "integrations/dsh/weatherping/cordis.patch.yml",
-      "reason": "旧的纯配置 bundle，未在 profile 中启用；纯 YAML 无法引用常量，保留字面量备查。"
-    }
-  ]
+  "literalExceptions": []
 }

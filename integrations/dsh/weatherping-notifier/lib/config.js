@@ -22,3 +22,26 @@ export function notificationsUrl(mcpUrl, override) {
 export function defaultNotificationsUrl() {
   return process.env[EVENTS_URL_ENV] || notificationsUrl();
 }
+
+function lowerCaseHeaders(headers) {
+  const result = {};
+  for (const [key, value] of Object.entries(headers)) {
+    if (value !== undefined && value !== null) result[key.toLowerCase()] = String(value);
+  }
+  return result;
+}
+
+/**
+ * Host-only request/auth headers for daemon calls, highest priority first:
+ * explicit `headers` (used directly, never mixed with token-derived auth) >
+ * `token` > `tokenEnv` / MCP_TOKEN_ENV environment variable.
+ */
+export function resolveAuthHeaders(config = {}, env = process.env) {
+  const custom = config.headers;
+  if (custom !== null && typeof custom === 'object' && !Array.isArray(custom)) {
+    return lowerCaseHeaders(custom);
+  }
+  const tokenEnv = typeof config.tokenEnv === 'string' ? config.tokenEnv : MCP_TOKEN_ENV;
+  const token = typeof config.token === 'string' ? config.token : (tokenEnv ? env?.[tokenEnv] : undefined);
+  return token ? { authorization: `Bearer ${token}` } : {};
+}

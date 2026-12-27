@@ -27,32 +27,44 @@ function runtimeFacts(runtime) {
 
 export function apply(ctx, config = {}) {
   const token = typeof config.token === 'string' && config.token ? config.token : undefined;
+  // 可选透传给 ensureWeatherPingServer；未传时各项均为 undefined，保持零配置默认行为
+  const serverOptions = {
+    host: config.host,
+    port: config.port,
+    dataDir: config.dataDir,
+    config: config.config,
+    mcpUrl: config.mcpUrl,
+  };
   // 日志只是尽力而为：未声明 inject 时访问 ctx.logger 可能抛错，不能因此产生未处理拒绝
   const log = (level, message) => {
     try { ctx.logger?.[level]?.(message); } catch { /* logger 不可用 */ }
   };
 
-  ctx.effect(() => {
-    let runtime;
-    let disposed = false;
+  let runtime;
+  let disposed = false;
 
-    // 探活；没有已运行的 daemon 就在本进程内拉起一个
-    const starting = ensureWeatherPingServer({ token, env: process.env });
-    starting.then((ready) => {
+  ctx.on("ready", async() => {
+
+    try {
+      // 探活；没有已运行的 daemon 就在本进程内拉起一个
+      const rt = await ensureWeatherPingServer({ token, ...serverOptions, env: process.env });
       if (disposed) return; // 清理函数会等 starting 并负责关闭
-      runtime = ready;
+      runtime = rt;
       ctx.provide('weatherpingRuntime', runtimeFacts(ready));
-    }).catch((error) => {
+    } catch(e) {
       // 启动失败时不提供服务：MCP 客户端行保持未激活，notifier / UI 会继续重试
       log('error', `WeatherPing daemon 启动失败：${describe(error)}`);
-    });
+    }
+  })
 
-    return () => {
-      disposed = true;
-      // 仍在启动时先等它起来再关；关闭失败只记日志，不能让插件卸载失败
-      Promise.resolve(runtime ?? starting)
-        .then((ready) => ready.close(), () => undefined)
-        .catch((error) => log('warn', `WeatherPing daemon 关闭失败：${describe(error)}`));
-    };
-  }, 'weatherping: in-process daemon');
+  ctx.on("dispose", async() => {
+    disposed = true;
+    // 仍在启动时先等它起来再关；返回 Promise 让 Cordis 等 daemon.stop() 释放端口后再继续卸载/热重载
+    // 关闭失败只记日志，不能让插件卸载失败
+    try {
+      await runtime?.close();
+    } catch(e) {
+      log('warn', `WeatherPing daemon 关闭失败：${describe(error)}`)
+    }
+  })
 }

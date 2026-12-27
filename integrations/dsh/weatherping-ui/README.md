@@ -31,6 +31,8 @@ DSH Web 页面的 CSP 是 `connect-src 'self'`，桌面端页面源是 `dsh-app:
 
 Bearer Token 只存在于 Host 进程，不进入浏览器、localStorage、规则或消息。页面无法选择任意 MCP 工具或参数，只能调用上表这几个固定动作。
 
+Host 侧插件 config 也可选填 `mcpUrl`（覆盖 `WEATHERPING_MCP_URL`）、`token` 与 `headers`。鉴权优先级为 `headers` > `token` > `WEATHERPING_MCP_TOKEN`：提供 `headers` 对象（如 `{ authorization: 'Bearer ...' }` 或 `weatherpingRuntime.headers`）时直接作为请求 daemon 的请求头（键名按小写处理，不再用 `token` 或环境变量拼 `Authorization`）；未提供 `headers` 时，非空 `token` 生成 `Authorization: Bearer ...`（`token: ''` 表示不带鉴权头），否则沿用环境变量。`headers` 与 `token` 只在 Host 请求 daemon（SSE 与 MCP 工具调用）时携带，不会下发给浏览器。
+
 ## 三层交互
 
 - **天气球**：44px，默认右侧中上部，拖拽后吸附左右边缘并持久化位置。常态以 `--wp-speed: 1.85` 放慢动效，悬停为 `0.85`，页面隐藏时暂停。新通知展开最长 18 个 Unicode 字符的单行胶囊，6 秒后缩回并保留未读角标；重放首次 `ready` 历史不会展开胶囊。悬停提示只显示功能性信息（温度、天气、断线/过期状态、静音），不出现品牌名；键盘聚焦时同样显示。

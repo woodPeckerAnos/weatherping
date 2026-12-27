@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import test from 'node:test';
+import { apply } from '../index.js';
 import { NotificationBridge } from '../lib/bridge.js';
 import { notificationKey, SseParser } from '../lib/events.js';
 import { desktopCommand } from '../lib/desktop.js';
-import { daemonBaseUrl, notificationsUrl } from '../lib/config.js';
+import { daemonBaseUrl, notificationsUrl, resolveAuthHeaders } from '../lib/config.js';
 
 const record = (ruleId = 'rain', at = '2026-12-21T07:00:00.000Z') => ({
   at, ruleId, level: 'met', title: '雨停提醒', body: '陶溪川雨停啦！', meta: {},
@@ -130,4 +132,171 @@ test('mute suppresses desktop delivery without waking an optional session or rep
   await bridge.delivery;
   assert.deepEqual(desktop, ['audible']);
   await bridge.stop();
+});
+
+test('resolveAuthHeaders prioritizes explicit headers, then token, then tokenEnv / default env', () => {
+  const env = { WEATHERPING_MCP_TOKEN: 'env-token', CUSTOM_WP_TOKEN: 'custom-env-token' };
+  assert.deepEqual(
+    resolveAuthHeaders({ headers: { Authorization: 'Bearer from-headers' }, token: 'cfg-token', tokenEnv: 'CUSTOM_WP_TOKEN' }, env),
+    { authorization: 'Bearer from-headers' },
+  );
+  assert.deepEqual(
+    resolveAuthHeaders({ headers: { authorization: 'Bearer runtime', 'x-tenant': 'wp' }, token: 'cfg-token' }, env),
+    { authorization: 'Bearer runtime', 'x-tenant': 'wp' },
+  );
+  // An explicit empty headers object (e.g. runtime without a token) disables token/env auth fallback.
+  assert.deepEqual(resolveAuthHeaders({ headers: {} }, env), {});
+
+  assert.deepEqual(resolveAuthHeaders({ token: 'cfg-token', tokenEnv: 'CUSTOM_WP_TOKEN' }, env), {
+    authorization: 'Bearer cfg-token',
+  });
+  assert.deepEqual(resolveAuthHeaders({ token: '', tokenEnv: 'CUSTOM_WP_TOKEN' }, env), {});
+  assert.deepEqual(resolveAuthHeaders({ tokenEnv: 'CUSTOM_WP_TOKEN' }, env), {
+    authorization: 'Bearer custom-env-token',
+  });
+  assert.deepEqual(resolveAuthHeaders({ tokenEnv: 'MISSING_TOKEN_ENV' }, env), {});
+  assert.deepEqual(resolveAuthHeaders({}, env), { authorization: 'Bearer env-token' });
+  assert.deepEqual(resolveAuthHeaders({}, {}), {});
+});
+
+test('bridge SSE connections use resolved headers on connect and reconnect without leaking stale tokens', async () => {
+  const calls = [];
+  const env = { WEATHERPING_MCP_TOKEN: 'stale-env-token', CUSTOM_WP_TOKEN: 'stale-custom-token' };
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, headers: new Headers(init.headers), raw: init.headers });
+    return new Response('event: ready\ndata: {"recentNotifications":[]}\n\n', {
+      status: 200, headers: { 'content-type': 'text/event-stream' },
+    });
+  };
+
+  const explicit = new NotificationBridge({
+    endpoint: 'http://daemon.test/v1/notifications/stream',
+    headers: { Authorization: 'Bearer explicit-token', 'x-client': 'notifier' },
+    token: 'config-secret',
+    tokenEnv: 'CUSTOM_WP_TOKEN',
+  }, { fetch: fetchImpl, env, desktop: false, logger: { warn: () => undefined, info: () => undefined } });
+  await explicit.connect();
+  await explicit.connect(); // reconnect uses the same resolved headers
+  assert.equal(calls.length, 2);
+  for (const call of calls) {
+    assert.equal(call.url, 'http://daemon.test/v1/notifications/stream');
+    assert.equal(call.headers.get('accept'), 'text/event-stream');
+    assert.equal(call.headers.get('authorization'), 'Bearer explicit-token');
+    assert.equal(call.headers.get('x-client'), 'notifier');
+    assert.ok(!JSON.stringify(call.raw).includes('stale-env-token'));
+    assert.ok(!JSON.stringify(call.raw).includes('stale-custom-token'));
+    assert.ok(!JSON.stringify(call.raw).includes('config-secret'));
+  }
+
+  calls.length = 0;
+  const nonBearer = new NotificationBridge({
+    endpoint: 'http://daemon.test/v1/notifications/stream',
+    headers: { 'x-api-key': 'key-only' },
+  }, { fetch: fetchImpl, env, desktop: false, logger: { warn: () => undefined, info: () => undefined } });
+  await nonBearer.connect();
+  assert.equal(calls[0].headers.get('authorization'), null);
+  assert.equal(calls[0].headers.get('x-api-key'), 'key-only');
+  assert.equal(calls[0].headers.get('accept'), 'text/event-stream');
+
+  calls.length = 0;
+  const legacyToken = new NotificationBridge({ token: 'legacy-cfg' }, { fetch: fetchImpl, env, desktop: false });
+  const legacyTokenEnv = new NotificationBridge({ tokenEnv: 'CUSTOM_WP_TOKEN' }, { fetch: fetchImpl, env, desktop: false });
+  const legacyDefaultEnv = new NotificationBridge({}, { fetch: fetchImpl, env, desktop: false });
+  const legacyNoAuth = new NotificationBridge({}, { fetch: fetchImpl, env: {}, desktop: false });
+  await legacyToken.connect();
+  await legacyTokenEnv.connect();
+  await legacyDefaultEnv.connect();
+  await legacyNoAuth.connect();
+  assert.deepEqual(calls.map((call) => call.headers.get('authorization')), [
+    'Bearer legacy-cfg', 'Bearer stale-custom-token', 'Bearer stale-env-token', null,
+  ]);
+  assert.ok(calls.every((call) => call.headers.get('accept') === 'text/event-stream'));
+});
+
+async function startRecordingSseServer() {
+  const requests = [];
+  const waiters = [];
+  const server = http.createServer((req, res) => {
+    requests.push({ url: req.url, headers: req.headers });
+    for (const waiter of waiters.splice(0)) {
+      if (requests.length >= waiter.count) waiter.resolve();
+      else waiters.push(waiter);
+    }
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.end('event: ready\ndata: {"recentNotifications":[]}\n\n');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return {
+    baseUrl: `http://127.0.0.1:${server.address().port}`,
+    requests,
+    waitFor: (count) => requests.length >= count
+      ? Promise.resolve()
+      : new Promise((resolve) => waiters.push({ count, resolve })),
+    close: async () => {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    },
+  };
+}
+
+function hostContext() {
+  const cleanups = [];
+  return {
+    ctx: {
+      logger: { warn: () => undefined, info: () => undefined, error: () => undefined },
+      get: () => undefined,
+      provide: () => undefined,
+      effect: (fn) => { const cleanup = fn(); cleanups.push(cleanup); return cleanup; },
+    },
+    dispose: async () => {
+      for (const cleanup of cleanups.splice(0)) await cleanup?.();
+    },
+  };
+}
+
+test('notifier apply honors config.headers over config.token and env, and keeps legacy defaults otherwise', async (t) => {
+  const server = await startRecordingSseServer();
+  const envKeys = ['WEATHERPING_EVENTS_URL', 'WEATHERPING_MCP_TOKEN', 'WEATHERPING_MCP_URL'];
+  const savedEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+  process.env.WEATHERPING_EVENTS_URL = `${server.baseUrl}/v1/notifications/stream`;
+  process.env.WEATHERPING_MCP_TOKEN = 'stale-process-env-token';
+  const hosts = [];
+  t.after(async () => {
+    for (const host of hosts) await host.dispose();
+    for (const key of envKeys) {
+      if (savedEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = savedEnv[key];
+    }
+    await server.close();
+  });
+
+  const first = hostContext();
+  hosts.push(first);
+  apply(first.ctx, {
+    headers: { Authorization: 'Bearer apply-headers-token' },
+    token: 'apply-config-token',
+    tokenEnv: 'MISSING_CUSTOM_ENV',
+    desktop: false,
+    reconnectDelayMs: 60000,
+  });
+  await server.waitFor(1);
+  await first.dispose();
+
+  const second = hostContext();
+  hosts.push(second);
+  apply(second.ctx, { token: 'apply-only-token', desktop: false, reconnectDelayMs: 60000 });
+  await server.waitFor(2);
+  await second.dispose();
+
+  const third = hostContext();
+  hosts.push(third);
+  apply(third.ctx, { desktop: false, reconnectDelayMs: 60000 });
+  await server.waitFor(3);
+  await third.dispose();
+
+  assert.equal(server.requests.length, 3);
+  assert.deepEqual(server.requests.map((req) => req.headers.authorization), [
+    'Bearer apply-headers-token', 'Bearer apply-only-token', 'Bearer stale-process-env-token',
+  ]);
+  assert.ok(server.requests.every((req) => req.url === '/v1/notifications/stream'));
 });

@@ -7,6 +7,7 @@
  */
 import { wireWeatherPing } from "@weatherping/app/wiring";
 import { loadConfig } from "./config.js";
+import type { LoadedConfig } from "./config.js";
 import { WeatherPingDaemon } from "./daemon.js";
 import { ENV } from "./env.js";
 import { startStdioProxy } from "./stdio-proxy.js";
@@ -24,7 +25,7 @@ export interface Args {
 }
 
 export interface EnsureArgs extends Args {
-     /** 探活超时，默认 400ms */
+     /** 探活超时，默认 1000ms */
     probeTimeoutMs?: number;
 }
 
@@ -57,7 +58,7 @@ export async function connectWeatherPingServer(args: Args) {
     const config = await resolveConfig(args);
     const env = args.env ?? process.env;
     const url = args.mcpUrl ?? env[ENV.mcpUrl]
-        ?? buildEndPoint(`http://${config.server.DEFAULT_HOST}:${config.server.DEFAULT_PORT}`).mcpUrl;
+        ?? buildEndPoint(`http://${toClientHost(config.server.host)}:${config.server.port}`).mcpUrl;
     // 直接返回promise即可，由调用方决定何时 close
     return startStdioProxy(url, config.server.token);
 }
@@ -70,8 +71,15 @@ export async function startWeatherPingServer(args: Args = {}): Promise<WeatherPi
     // build config（token 在这里解析）
     const config = await resolveConfig(args);
 
+    return startDaemonWithConfig(config, args.env ?? process.env);
+}
+
+async function startDaemonWithConfig(
+    config: LoadedConfig,
+    env: Readonly<Record<string, string | undefined>>
+): Promise<WeatherPingRuntime> {
     // start daemon：必须传完整 env，其余 source / webhook / ingest 的 token 仍从 env 读取
-    const daemon = await WeatherPingDaemon.start(config, { env: args.env ?? process.env });
+    const daemon = await WeatherPingDaemon.start(config, { env });
 
     // daemon address
     const addr = daemon.address();
@@ -195,14 +203,16 @@ export async function ensureWeatherPingServer(ensureArgs: EnsureArgs = {}): Prom
     // 1. 只有在显式传了 mcpUrl，或未传 opts.host/port 但环境里有 ENV.mcpUrl 时才解析 URL
     const hasExplicitHostPort = ensureArgs.host !== undefined || ensureArgs.port !== undefined;
     const rawMcpUrl = ensureArgs.mcpUrl ?? (!hasExplicitHostPort ? env[ENV.mcpUrl] : undefined);
-    const probeTimeoutMs = ensureArgs.probeTimeoutMs ?? 0.4 * 1000;
+    const probeTimeoutMs = ensureArgs.probeTimeoutMs ?? 1000;
 
-    let effectiveArgs = { ...ensureArgs };
+    let targetArgs: Args = ensureArgs;
+    let localProbeBaseUrl: string | undefined;
 
     // 显式传入了已有 mcp 链接
     if (rawMcpUrl) {
         // 解析链接
         const url = new URL(rawMcpUrl);
+        const baseUrl = mcpBaseUrlFromUrl(url);
 
         // 远程服务
         // 只要目标连接是远程的，不管探活是否成功，都不启动本机服务
@@ -211,7 +221,7 @@ export async function ensureWeatherPingServer(ensureArgs: EnsureArgs = {}): Prom
         if (!isClientLocal(url.hostname)) {
             // 远程 daemon 不读本机 YAML，token 只按默认变量名解析
             const token = ensureArgs.token ?? env[ENV.mcpToken];
-            const endPoint = buildEndPoint(url.origin);
+            const endPoint = buildEndPoint(baseUrl);
             if (await isDaemonAlive(endPoint.healthUrl, probeTimeoutMs)) {
                 // 远程服务存活，直接返回运行时副本，不可控制服务关闭
                 return {
@@ -229,21 +239,25 @@ export async function ensureWeatherPingServer(ensureArgs: EnsureArgs = {}): Prom
         // 已有 mcp，目标链接指向已有 mcp
         // 不再对生效 arg 的创建参数
         // 直接覆盖 targetHost 和 targetPort
-        // 走后面的统一流程
-        effectiveArgs.host = url.hostname;
-        // 如果指定了端口，通过 mcp 的指定端口
-        // 没有端口，http 默认是 80，https 默认是 443 端口
-        effectiveArgs.port = url.port ? Number(url.port) : url.protocol === 'https:' ? 443 : 80;
-        effectiveArgs.mcpUrl = buildEndPoint(`http://${effectiveArgs.host}:${effectiveArgs.port}`).mcpUrl;
-
+        // 走后面的统一流程；探活保留 URL 中的路径前缀以便复用反向代理后的已有 daemon
+        targetArgs = {
+            ...ensureArgs,
+            host: url.hostname,
+            // 如果指定了端口，通过 mcp 的指定端口
+            // 没有端口，http 默认是 80，https 默认是 443 端口
+            port: url.port ? Number(url.port) : url.protocol === 'https:' ? 443 : 80,
+        };
+        localProbeBaseUrl = baseUrl;
     }
 
     // 流转到此处的 target 信息，都是本机的
-    // 0. 获取一下config, 和 start、connect 等方法的目标配置一致
-    const config = await resolveConfig(effectiveArgs);
+    // 0. 只解析一次 config, 和 start、connect 等方法的目标配置一致
+    const config = await resolveConfig(targetArgs);
     const { host, port, token } = config.server;
 
-    const endPoint = buildEndPoint(`http://${toClientHost(host)}:${port}`);
+    const endPoint = localProbeBaseUrl !== undefined
+        ? buildEndPoint(localProbeBaseUrl)
+        : buildEndPoint(`http://${toClientHost(host)}:${port}`);
 
     // 1. port === 0 是表示随机分配可用端口
     // 所以这里探活需要过滤掉 port === 0 的情况
@@ -258,7 +272,7 @@ export async function ensureWeatherPingServer(ensureArgs: EnsureArgs = {}): Prom
     }
     
     // 2. 新建一个服务
-    return startWeatherPingServer(effectiveArgs);    
+    return startDaemonWithConfig(config, env);
 };
 
 
@@ -298,10 +312,26 @@ function buildEndPoint(baseUrl: string) {
     };
 }
 
-async function isDaemonAlive(healthUrl: string, probeTimeoutMs: number) {
+/** 从 MCP URL 推导服务 base URL：去掉末尾斜杠与末尾 /mcp，保留路径前缀。 */
+function mcpBaseUrlFromUrl(url: URL): string {
+    const pathname = url.pathname
+        .replace(/\/+$/, "")
+        .replace(/\/mcp$/, "")
+        .replace(/\/+$/, "");
+    return pathname ? `${url.origin}${pathname}` : url.origin;
+}
+
+async function isDaemonAlive(healthUrl: string, probeTimeoutMs: number): Promise<boolean> {
     try {
         const res = await fetch(healthUrl, { signal: AbortSignal.timeout(probeTimeoutMs) });
-        return res.ok;
+        if (!res.ok) return false;
+        const body: unknown = await res.json();
+        if (typeof body !== "object" || body === null || Array.isArray(body)) return false;
+        const health = body as Record<string, unknown>;
+        return health.ok === true
+            && typeof health.uptimeSeconds === "number"
+            && typeof health.ticking === "boolean"
+            && Array.isArray(health.sources);
     } catch {
         return false;
     }

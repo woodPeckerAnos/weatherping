@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { NotificationBridge } from './lib/bridge.js';
-import { DSH_SESSION_ENV, MCP_TOKEN_ENV, defaultNotificationsUrl } from './lib/config.js';
+import { DSH_SESSION_ENV, defaultNotificationsUrl } from './lib/config.js';
 
 export const name = 'weatherping-notifier';
 
@@ -9,10 +9,11 @@ export function apply(ctx, config = {}) {
   ctx.effect(() => {
     const sessionId = (typeof config.sessionId === 'string' ? config.sessionId : process.env[DSH_SESSION_ENV] ?? '').trim();
     const sessions = sessionId ? ctx.get('sessionController') : undefined;
-    const tokenEnv = typeof config.tokenEnv === 'string' ? config.tokenEnv : MCP_TOKEN_ENV;
     const bridge = new NotificationBridge({
       endpoint: config.endpoint ?? defaultNotificationsUrl(),
-      token: tokenEnv ? process.env[tokenEnv] : undefined,
+      headers: config.headers,
+      token: config.token,
+      tokenEnv: config.tokenEnv,
       desktop: config.desktop,
       reconnectDelayMs: config.reconnectDelayMs,
       retryDelayMs: config.retryDelayMs,

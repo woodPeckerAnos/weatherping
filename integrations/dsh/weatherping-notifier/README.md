@@ -23,6 +23,9 @@ MCP 返回 `{ ok: true }` 只表示 daemon 已接受测试消息，不代表桌�
 | `WEATHERPING_MCP_URL` | 与 MCP/UI 共用 daemon URL 真源，默认 `http://127.0.0.1:8790/mcp` |
 | `WEATHERPING_EVENTS_URL` | 可选；显式覆盖通知事件流 URL |
 | `WEATHERPING_MCP_TOKEN` | daemon 设置 Token 时，事件流沿用同一 Bearer Token |
+| `headers` | 可选（插件 config）；显式请求头对象，优先级最高，直接随事件流请求发送（键名按小写处理，如 `{ authorization: 'Bearer ...' }`，可直接使用 `weatherpingRuntime.headers`）；提供后不再用 `token` 或环境变量拼鉴权头（传 `{}` 即不带鉴权头） |
+| `token` | 可选（插件 config）；未提供 `headers` 时优先使用的 Bearer Token；显式设为 `''` 时不带鉴权头 |
+| `tokenEnv` | 可选（插件 config）；未提供 `headers` 和 `token` 时读取 Token 的环境变量名，默认 `WEATHERPING_MCP_TOKEN` |
 | `desktop` | 默认 `true`；在插件 config 中设为 `false` 可关闭系统桌面通知 |
 | `reconnectDelayMs` | 断线重连间隔，默认 2000 ms，限制在 250–60000 ms |
 | `retryDelayMs` | 投递重试的基础间隔，默认 5000 ms，最多尝试 3 次 |

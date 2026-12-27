@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import test from 'node:test';
-import { createRoutes } from '../index.js';
+import { apply, createRoutes } from '../index.js';
 import {
-  DaemonError, callDaemonTool, daemonBaseUrl, officePresetRules, resolveDaemonConfig,
+  DaemonError, callDaemonTool, daemonBaseUrl, officePresetRules, resolveDaemonConfig, resolveDaemonHeaders,
 } from '../lib/daemon.js';
 
 const daemon = { mcpUrl: 'http://127.0.0.1:8790/mcp', baseUrl: 'http://127.0.0.1:8790', token: 'secret' };
@@ -137,4 +138,184 @@ test('an unexpected route failure answers with JSON instead of rejecting into th
   const response = await route(routes, '/api/weatherping/mute', 'GET').fetch(request('/api/weatherping/mute', 'GET'));
   assert.equal(response.status, 500);
   assert.deepEqual(await response.json(), { error: 'service unavailable' });
+});
+
+test('resolveDaemonConfig and resolveDaemonHeaders give explicit headers priority over token and env', () => {
+  const env = { WEATHERPING_MCP_TOKEN: 'env-secret' };
+  const withHeaders = resolveDaemonConfig({ headers: { Authorization: 'Bearer from-headers' }, token: 'cfg-secret' }, env);
+  assert.deepEqual(withHeaders.headers, { authorization: 'Bearer from-headers' });
+  assert.deepEqual(resolveDaemonHeaders(withHeaders), { authorization: 'Bearer from-headers' });
+  assert.deepEqual(resolveDaemonHeaders({ headers: {}, token: 'cfg-secret' }), {});
+
+  // Without headers, explicit token beats env and legacy shape stays unchanged.
+  const withToken = resolveDaemonConfig({ token: 'cfg-secret' }, env);
+  assert.deepEqual(withToken, {
+    mcpUrl: 'http://127.0.0.1:8790/mcp', baseUrl: 'http://127.0.0.1:8790', token: 'cfg-secret',
+  });
+  assert.deepEqual(resolveDaemonHeaders(withToken), { authorization: 'Bearer cfg-secret' });
+  assert.deepEqual(resolveDaemonHeaders(resolveDaemonConfig({}, env)), { authorization: 'Bearer env-secret' });
+});
+
+test('callDaemonTool sends explicit headers directly instead of config.token or env tokens', async () => {
+  const seen = [];
+  const fetcher = async (url, init) => {
+    seen.push({ url, headers: new Headers(init.headers), raw: init.headers });
+    return toolResult({ ok: true });
+  };
+  await callDaemonTool({
+    mcpUrl: daemon.mcpUrl, token: 'cfg-secret', headers: { Authorization: 'Bearer explicit-header', 'x-extra': 'yes' },
+    name: 'weatherping_rule_toggle', args: { id: 'rain', enabled: true }, fetcher,
+  });
+  await callDaemonTool({
+    mcpUrl: daemon.mcpUrl, token: 'cfg-secret', headers: {},
+    name: 'weatherping_rule_toggle', args: { id: 'rain', enabled: true }, fetcher,
+  });
+  await callDaemonTool({
+    mcpUrl: daemon.mcpUrl, token: 'cfg-secret',
+    name: 'weatherping_rule_toggle', args: { id: 'rain', enabled: true }, fetcher,
+  });
+
+  assert.equal(seen[0].headers.get('authorization'), 'Bearer explicit-header');
+  assert.equal(seen[0].headers.get('x-extra'), 'yes');
+  assert.equal(seen[0].headers.get('content-type'), 'application/json');
+  assert.ok(!JSON.stringify(seen[0].raw).includes('cfg-secret'));
+
+  assert.equal(seen[1].headers.get('authorization'), null);
+  assert.equal(seen[2].headers.get('authorization'), 'Bearer cfg-secret');
+});
+
+test('stream, toggle and preset routes forward config.headers to the daemon and never to the browser', async () => {
+  const env = { WEATHERPING_MCP_TOKEN: 'env-old-secret' };
+  const daemonConfig = resolveDaemonConfig({
+    headers: { Authorization: 'Bearer header-secret', 'x-source': 'runtime' },
+    token: 'cfg-secret',
+  }, env);
+  const upstreamCalls = [];
+  const routes = createRoutes(daemonConfig, {
+    fetch: async (url, init) => {
+      upstreamCalls.push({ url, headers: new Headers(init.headers), raw: init.headers });
+      if (String(url).endsWith('/v1/notifications/stream')) {
+        return new Response('event: ready\ndata: {}\n\n', { headers: { 'content-type': 'text/event-stream' } });
+      }
+      return toolResult({ ok: true, rule: { id: 'rain', enabled: false } });
+    },
+  });
+
+  const streamResponse = await route(routes, '/api/weatherping/stream', 'GET').fetch(request('/api/weatherping/stream', 'GET'));
+  assert.equal(streamResponse.status, 200);
+  await streamResponse.text();
+  const toggleResponse = await route(routes, '/api/weatherping/rule/toggle', 'POST')
+    .fetch(request('/api/weatherping/rule/toggle', 'POST', { id: 'rain', enabled: false }));
+  assert.equal(toggleResponse.status, 200);
+  await toggleResponse.json();
+  const presetResponse = await route(routes, '/api/weatherping/preset', 'POST')
+    .fetch(request('/api/weatherping/preset', 'POST', {}));
+  assert.equal(presetResponse.status, 200);
+  await presetResponse.json();
+
+  // 1 stream request + 1 toggle tool call + 2 preset tool calls
+  assert.equal(upstreamCalls.length, 4);
+  for (const call of upstreamCalls) {
+    assert.equal(call.headers.get('authorization'), 'Bearer header-secret');
+    assert.equal(call.headers.get('x-source'), 'runtime');
+    assert.ok(!JSON.stringify(call.raw).includes('cfg-secret'));
+    assert.ok(!JSON.stringify(call.raw).includes('env-old-secret'));
+  }
+  for (const response of [streamResponse, toggleResponse, presetResponse]) {
+    assert.equal(response.headers.get('authorization'), null);
+    assert.ok(!response.headers.has('x-source'));
+  }
+});
+
+async function startFakeDaemon() {
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks).toString('utf8');
+      requests.push({ method: req.method, url: req.url, headers: req.headers, body });
+      if (req.url === '/v1/notifications/stream') {
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.end('event: ready\ndata: {}\n\n');
+        return;
+      }
+      const rpc = body ? JSON.parse(body) : {};
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        jsonrpc: '2.0', id: rpc.id ?? 'one',
+        result: { content: [{ type: 'text', text: JSON.stringify({ ok: true, rule: { id: 'rain', enabled: false } }) }] },
+      }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return {
+    baseUrl: `http://127.0.0.1:${server.address().port}`,
+    requests,
+    close: async () => {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    },
+  };
+}
+
+function uiHostContext() {
+  const routes = [];
+  return {
+    routes,
+    ctx: {
+      inject: (_deps, fn) => fn({
+        get: () => undefined,
+        effect: (effectFn) => effectFn(),
+        connection: { fetch: { register: (route) => { routes.push(route); return () => undefined; } } },
+      }),
+    },
+  };
+}
+
+test('ui apply uses config.headers over config.token and env against a real daemon and omits secrets from replies', async (t) => {
+  const server = await startFakeDaemon();
+  const savedToken = process.env.WEATHERPING_MCP_TOKEN;
+  process.env.WEATHERPING_MCP_TOKEN = 'env-daemon-secret';
+  t.after(async () => {
+    if (savedToken === undefined) delete process.env.WEATHERPING_MCP_TOKEN;
+    else process.env.WEATHERPING_MCP_TOKEN = savedToken;
+    await server.close();
+  });
+
+  const withHeaders = uiHostContext();
+  apply(withHeaders.ctx, {
+    mcpUrl: `${server.baseUrl}/mcp`,
+    headers: { Authorization: 'Bearer apply-headers-secret' },
+    token: 'apply-cfg-secret',
+  });
+  const streamResponse = await route(withHeaders.routes, '/api/weatherping/stream', 'GET')
+    .fetch(request('/api/weatherping/stream', 'GET'));
+  assert.equal(streamResponse.status, 200);
+  const streamText = await streamResponse.text();
+  const toggleResponse = await route(withHeaders.routes, '/api/weatherping/rule/toggle', 'POST')
+    .fetch(request('/api/weatherping/rule/toggle', 'POST', { id: 'rain', enabled: false }));
+  assert.equal(toggleResponse.status, 200);
+  const toggleText = await toggleResponse.text();
+
+  assert.equal(server.requests.length, 2);
+  for (const recorded of server.requests) {
+    assert.equal(recorded.headers.authorization, 'Bearer apply-headers-secret');
+    assert.ok(!JSON.stringify(recorded.headers).includes('apply-cfg-secret'));
+    assert.ok(!JSON.stringify(recorded.headers).includes('env-daemon-secret'));
+  }
+  for (const output of [streamText, toggleText]) {
+    assert.ok(!output.includes('apply-headers-secret'));
+    assert.ok(!output.includes('apply-cfg-secret'));
+    assert.ok(!output.includes('env-daemon-secret'));
+  }
+
+  server.requests.length = 0;
+  const legacy = uiHostContext();
+  apply(legacy.ctx, { mcpUrl: `${server.baseUrl}/mcp` });
+  await (await route(legacy.routes, '/api/weatherping/stream', 'GET').fetch(request('/api/weatherping/stream', 'GET'))).text();
+  await (await route(legacy.routes, '/api/weatherping/rule/toggle', 'POST')
+    .fetch(request('/api/weatherping/rule/toggle', 'POST', { id: 'rain', enabled: false }))).json();
+  assert.equal(server.requests.length, 2);
+  assert.ok(server.requests.every((recorded) => recorded.headers.authorization === 'Bearer env-daemon-secret'));
 });

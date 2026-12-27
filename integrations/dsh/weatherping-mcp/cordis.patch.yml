@@ -1,7 +1,7 @@
 - insert:
     # 1) Host 插件：在 DSH 进程内拥有 daemon（只依赖 @weatherping/server），随 DSH / 插件生命周期启停
     - id: weatherping-daemon
-      name: './index.js'
+      name: '@local/weatherping-mcp'
       # token 可选：显式值优先；省略时由 @weatherping/server 按 ENV.mcpToken 从环境变量读取。
       config: {}
     # 2) MCP 客户端：等 weatherpingRuntime 就绪后，从该服务读取地址与鉴权头，连接上面拉起的 daemon

@@ -1,0 +1,31 @@
+{
+  "name": "@local/weatherping",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "All-in-one WeatherPing bundle for DeepSeek Harness: in-process daemon, MCP tools, desktop notifications, weather orb UI, and isolated weather Agent preset.",
+  "icon": "./icon.svg",
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "exports": {
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": {
+    "@local/weatherping-mcp": "workspace:*",
+    "@local/weatherping-notifier": "workspace:*",
+    "@local/weatherping-ui": "workspace:*"
+  }
+}

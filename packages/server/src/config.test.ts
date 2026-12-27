@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { loadConfig, redactedConfig } from "./config.js";
+import { DEFAULT_HOST, DEFAULT_PORT, loadConfig, redactedConfig } from "./config.js";
 
 test("zero config enables open-meteo for observations and forecasts with safe defaults", async () => {
   const config = await loadConfig(undefined, {});
@@ -12,9 +12,10 @@ test("zero config enables open-meteo for observations and forecasts with safe de
   assert.equal(config.service.storage.dataDir, join(homedir(), ".weatherping"));
   assert.deepEqual(config.service.scheduler, { pollSeconds: 180, idlePollSeconds: 300 });
   assert.deepEqual(config.server, {
-    host: "127.0.0.1", port: 8790, tokenEnv: "WEATHERPING_MCP_TOKEN", ingestRatePerMinute: 60,
-    DEFAULT_HOST: "127.0.0.1", DEFAULT_PORT: 8790
+    host: "127.0.0.1", port: 8790, tokenEnv: "WEATHERPING_MCP_TOKEN", ingestRatePerMinute: 60
   });
+  assert.equal(DEFAULT_HOST, "127.0.0.1");
+  assert.equal(DEFAULT_PORT, 8790);
   assert.equal(config.service.sources.length, 1);
   assert.equal(config.service.sources[0]?.id, "open-meteo");
   assert.equal(config.service.sources[0]?.role, "both");

@@ -8,7 +8,7 @@
 
 | 行 | 作用 |
 | --- | --- |
-| `weatherping-daemon`（`./index.js`） | Host 插件：探活或在本进程内拉起 daemon，并提供 `weatherpingRuntime` 服务（地址与鉴权头） |
+| `weatherping-daemon`（`@local/weatherping-mcp`） | Host 插件：探活或在本进程内拉起 daemon，并提供 `weatherpingRuntime` 服务（地址与鉴权头） |
 | `weatherping-mcp`（`@deepseek-ai/dsh-mcp-client`） | MCP 客户端：`inject: [weatherpingRuntime]`，等服务就绪后从该服务读取 `url` 与 `headers` |
 
 分成两行是因为 DSH 自带包只能由 Loader 解析，bundle 自己的 JS 不能裸导入它们。
@@ -19,6 +19,7 @@
 - 该地址上已有外部 daemon 时复用它，关闭 DSH 不会结束它。
 - 没有则在 DSH 进程内启动；启动失败只写一条 Host 日志，MCP 行保持未激活，notifier / UI 会继续重试。
 - 数据目录默认 `~/.weatherping`，可用 `WEATHERPING_DATA_DIR` 覆盖。
+- `weatherping-daemon` 行的 `config` 还可选传 `host`、`port`、`dataDir`、`config`（YAML 配置文件路径）、`mcpUrl` 与 `token`；全部省略时行为与零配置完全一致。显式 `host`/`port` 优先于环境变量 `WEATHERPING_MCP_URL`，显式 `mcpUrl` 优先于 `host`/`port`。
 
 ## 安装与验证
 

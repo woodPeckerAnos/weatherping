@@ -1,6 +1,6 @@
 import { sendDesktopNotification } from './desktop.js';
 import { normalizeNotification, notificationKey, SseParser } from './events.js';
-import { notificationsUrl } from './config.js';
+import { notificationsUrl, resolveAuthHeaders } from './config.js';
 
 const textOf = (error) => error instanceof Error ? error.message : String(error);
 
@@ -21,7 +21,7 @@ function abortDelay(milliseconds, signal) {
 export class NotificationBridge {
   constructor(config = {}, dependencies = {}) {
     this.endpoint = config.endpoint ?? notificationsUrl();
-    this.token = config.token;
+    this.headers = resolveAuthHeaders(config, dependencies.env ?? process.env);
     this.desktop = config.desktop !== false;
     this.reconnectDelayMs = Math.max(250, Math.min(60_000, Number(config.reconnectDelayMs) || 2000));
     this.retryDelayMs = Math.max(250, Math.min(60_000, Number(config.retryDelayMs) || 5000));
@@ -139,7 +139,7 @@ export class NotificationBridge {
     const connectTimeout = setTimeout(() => connection.abort(), 5000);
     try {
       const response = await this.fetch(this.endpoint, {
-        headers: { accept: 'text/event-stream', ...(this.token ? { authorization: `Bearer ${this.token}` } : {}) },
+        headers: { accept: 'text/event-stream', ...this.headers },
         signal: connection.signal,
       });
       clearTimeout(connectTimeout);
