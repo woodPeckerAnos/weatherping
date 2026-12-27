@@ -1,6 +1,6 @@
 {
   "name": "@weatherping/dsh-mcp",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Run or reuse a WeatherPing daemon inside DeepSeek Harness and expose its MCP tools.",
   "icon": "./icon.svg",

@@ -1,6 +1,6 @@
 {
   "name": "@weatherping/server",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "WeatherPing deterministic rule-driven weather monitoring daemon, CLI, and MCP server.",
   "type": "module",
   "keywords": [

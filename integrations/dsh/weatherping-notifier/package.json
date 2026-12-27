@@ -1,6 +1,6 @@
 {
   "name": "@weatherping/dsh-notifier",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Deliver WeatherPing notifications through DSH and native macOS or Windows desktop notifications.",
   "icon": "./icon.svg",

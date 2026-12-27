@@ -119,19 +119,44 @@ pnpm release:publish
 1. 校验 5 个包版本一致；
 2. 检查 Git 工作树干净（可用 `-- --no-git-checks` 显式覆盖）；
 3. 执行 `npm whoami` 确认已登录；
-4. **预检 npm registry**：查询全部 5 个 `name@version` 均返回 404（尚未发布），防止发到一半才发现某个版本已存在；查询遇到非 404 网络错误也会中止；
+4. **预检 npm registry**：查询待发布包的 `name@version` 均返回 404（尚未公开发布）；查询遇到非 404 网络错误也会中止（注意：**已暂存但未批准**的版本在公开 registry 仍显示 404，脚本会通过 `--skip` 由你明确跳过）；
 5. 运行 `pnpm check`（已通过的话可加 `-- --skip-check` 跳过）；
-6. 按拓扑顺序逐个执行 `pnpm publish --access public --publish-wait-timeout 120`：
+6. 按拓扑顺序逐个执行 `pnpm publish --access public --embed-readme`：
    1. `@weatherping/server`
    2. `@weatherping/dsh-mcp`
    3. `@weatherping/dsh-notifier`
    4. `@weatherping/dsh-ui`
    5. `@weatherping/dsh`
-7. 如果 npm 账号开启了 2FA，终端会提示输入一次性验证码（OTP），按提示输入即可。`--publish-wait-timeout 120` 会等待新包版本在 registry 可见后再继续发下一个依赖方。
+   - `--embed-readme` 会把 `README.md` 正文写进上传清单的 `readme` 字段。**必须加**：pnpm 默认只把 `README.md` 文件放进 tarball，而 npm 包页面的 Readme 页签读的是清单 `readme` 字段，不加会显示 "This package does not have a README"。
+   - 不开启 `--publish-wait-timeout`（pnpm 默认是 `0` 即不等待）：避免 CDN 延迟或 npm 暂存发布导致“上传已受理但查不到”的假超时。npm 上传包时也不要求被依赖的版本当时已可下载。
+7. 如果 npm 账号开启了 2FA 且提示输入一次性验证码（OTP），按提示输入即可。**如果包被 npm 放入 Staged Packages（暂存区），脚本跑完后还需要人工 2FA 审批才会公开**，见下一节。
 
 可选参数（放在 `--` 之后传给脚本）：
 - `--skip-check`：跳过第 5 步的 `pnpm check`；
+- `--skip <pkg1,pkg2>`：跳过已上传/已暂存的包（支持短名 `server` 或全名 `@weatherping/server`，逗号分隔）；
+- `--no-git-checks`：显式跳过干净工作树检查；
 - `--registry <url>`：指定 registry（默认走本机 npm 配置，公开分发应为 `https://registry.npmjs.org/`）。
+
+### Step 5.5：处理 npm 暂存发布（Staged Packages，2FA 审批）
+
+npm 在账号开启 **2FA（auth-and-writes）** 且上传凭证未在同一请求里完成 2FA 证明时（常见于 Web 登录会话 token 或 bypass-2FA 的 CI token），会把 `publish` 版本**放进暂存区而不是直接公开**。此时你会看到：
+
+- pnpm 打印 `✅ Published package ...`（上传已被受理），但立刻 `npm view` / `npm install` 是 **404**——这不是网络慢，也不是发布失败；
+- 首次暂存全新包时，npmjs 包页面可能已经能看到（可能带自动占位版本 `0.0.0-stage`，占位版本本身**没有 README**），但 `1.0.0` 仍在暂存队列里等你批准（因此页面上可能显示 `2 Versions`）。
+
+处理方法：
+1. 打开 <https://www.npmjs.com/settings/>你的用户名`/staged-packages`（即账号设置左侧菜单 **Staged Packages**）。例如 `woodpeckeranos` 的地址是 <https://www.npmjs.com/settings/woodpeckeranos/staged-packages>。
+2. 等待自动验证（Validating）结束——验证未完成时 `Approve` 按钮是灰的，可刷新页面。
+3. 检查包名、版本、文件，然后点 **Approve** 并完成 **2FA** 验证：
+   - 支持网页批量批准（`Add to batch` → `Approve (N)`，一次 2FA 通过全部所选版本；如果你的账号已开放批量功能）；
+   - 若逐个批准且担心短暂依赖顺序问题：先批 `@weatherping/server`，再批三个原子插件，最后批聚合包 `@weatherping/dsh`（npm 上传本身不校验依赖已存在，审批后版本都在即可）。
+4. 批准完成后再跑 `npm view @weatherping/<name>@<version> version` 验证公开可见。
+
+如果暂存版本本身有问题（例如漏了 `readme` 导致 Readme 页为空）：
+- 在 **Staged Packages** 里对该暂存版本点 **Reject**——这会直接撤销暂存记录而不发布它，因此**不会占用该版本号**（不像已公开版本 unpublish 后不能重发同号），随后可修复并用同一版本号重新发布。
+- 如果你升级本机 npm 到 `>=11.15.0`（官方 `npm stage` 子命令要求），也可以用 `npm stage list` / `npm stage approve <stage-id>` 管理暂存；不升级则用网页审批即可。
+
+Step 6 的公开验证请**在 Staged Packages 审批完成后**再执行。
 
 ### Step 6：发布后验证与 GitHub 归档
 
@@ -222,7 +247,11 @@ git push origin v1.0.0
 | 发布返回 `403 Forbidden` 且提示 scope | 当前账号不是 `weatherping` 组织的成员/无发布权限；到 npmjs 组织设置里加权限或换有权限账号 |
 | 发布返回 `402 Payment Required` | scoped 包被按私有包发布；确认使用 `pnpm release:publish`（已带 `--access public` 与 `publishConfig.access`） |
 | `ERR_PNPM_GIT_UNCLEAN` | 有未提交的改动；先 `git commit`（或明确传 `-- --no-git-checks` 跳过保护） |
-| `already exists on the registry` 或 npm `EPUBLISHCONFLICT` | 该版本号已经发过；npm 不允许覆盖同版本，必须把 5 个包版本号一起 bump 后重发 |
-| 发到一半失败（例如后一个包报错） | 脚本每次真实发布前已做全量版本 404 预检与 `pnpm check`；若是网络中断，已成功的包不要重发同名版本——把剩余包单独执行 `pnpm --filter <包名> publish --access public --publish-wait-timeout 120`，或整体 bump 一个新补丁版本重跑 |
+| `already exists on the registry` 或 npm `EPUBLISHCONFLICT` | 该版本号已经公开；npm 不允许覆盖同版本，必须把 5 个包版本号一起 bump 后重发（或用 `--skip` 跳过已公开的包） |
+| `Cannot publish over previously staged version` / `409` | 同名版本已在 Staged Packages 暂存队列里！不要重复上传；去网页批准（Approve）它，或用 `-- --skip <包名>` 只上传剩余未暂存的包 |
+| pnpm 显示已发布但 `npm view` / tarball 仍 404 | 包被放进了 Staged Packages 等待 2FA 批准；去 <https://www.npmjs.com/settings/woodpeckeranos/staged-packages> 查看并 Approve |
+| 包页显示 "This package does not have a README" | `pnpm publish` 需加 `--embed-readme`（脚本已加）。若该版本已发布则只能等下个版本带 README；若还在暂存区可直接 Reject 后用新版脚本重发同版本 |
+| `ERR_PNPM_PUBLISH_AVAILABILITY_TIMEOUT` | 上传已被受理（或已暂存），只是 registry 立即可见性检查超时；**不要重发同版本**，先查公开 registry 和 Staged Packages（新版脚本默认不再开启等待，已避免此误报） |
+| 发到一半失败（例如后一个包报错） | 已上传或已暂存的包用 `-- --skip <包1,包2>` 跳过，只重跑剩余包（注意先确认失败那个包是不是其实已进暂存区） |
 | 干净克隆后本地 `import '@weatherping/server'` 失败 | 先确认执行过 `pnpm install && pnpm build`（server 本地入口在 `packages/server/dist/index.js`，`linkDirectory` 已设为 `false`，链接的是包根） |
 | 安装了聚合包后端口/Token 配置不生效 | 检查是否同时装了原子 `notifier`/`ui` 导致行 `id` 后写覆盖；聚合包与原子包必须二选一 |

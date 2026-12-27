@@ -111,12 +111,24 @@ function registryVersion(name, version, registry) {
   throw new Error(`Cannot verify ${name}@${version} on registry:\n${output.slice(0, 600)}`);
 }
 
-function preflightRegistry(version, registry) {
-  console.log(`[release] Checking npm registry (${registry || 'npm config default'}) for version conflicts...`);
-  for (const { name } of RELEASE_PACKAGES) {
+function parseSkipSet(raw) {
+  const set = new Set();
+  if (!raw) return set;
+  for (const token of raw.split(',').map((s) => s.trim()).filter(Boolean)) {
+    const name = token.startsWith('@weatherping/') ? token : `@weatherping/${token}`;
+    if (!RELEASE_PACKAGES.some((p) => p.name === name)) fail(`Unknown package in --skip: ${token}`);
+    set.add(name);
+  }
+  return set;
+}
+
+function preflightRegistry(version, registry, items) {
+  console.log(`[release] Checking npm registry (${registry || 'npm config default'}) for public version conflicts...`);
+  console.log('[release] Note: versions held in npm Staged Packages are not publicly visible; use --skip for already-staged packages.');
+  for (const { name } of items) {
     const existing = registryVersion(name, version, registry);
     if (existing !== null) {
-      fail(`${name}@${version} already exists on the registry (${existing}). Bump all 5 versions before publishing.`);
+      fail(`${name}@${version} is already public on the registry (${existing}). Bump all 5 versions (or use --skip if intentionally keeping it).`);
     }
     console.log(`  available: ${name}@${version}`);
   }
@@ -154,10 +166,11 @@ function packAll(outDir) {
   return tarballs;
 }
 
-function dryRun(noGitChecks) {
+function dryRun(noGitChecks, skipSet) {
   assertVersionsAligned();
-  for (const item of RELEASE_PACKAGES) {
-    const publishArgs = ['--filter', item.name, 'publish', '--dry-run', '--access', 'public'];
+  const targets = RELEASE_PACKAGES.filter((item) => !skipSet.has(item.name));
+  for (const item of targets) {
+    const publishArgs = ['--filter', item.name, 'publish', '--dry-run', '--access', 'public', '--embed-readme'];
     if (noGitChecks) publishArgs.push('--no-git-checks');
     console.log(`\n[release] Dry run: ${item.name}`);
     run('pnpm', publishArgs);
@@ -165,9 +178,16 @@ function dryRun(noGitChecks) {
   console.log('\n[release] Dry run finished; nothing was uploaded.');
 }
 
-function realPublish({ skipCheck, noGitChecks, registry }) {
+function realPublish({ skipCheck, noGitChecks, registry, skipSet }) {
   const version = assertVersionsAligned();
-  console.log(`[release] Publishing 5 packages at v${version}`);
+  const targets = RELEASE_PACKAGES.filter((item) => !skipSet.has(item.name));
+  const skipped = RELEASE_PACKAGES.filter((item) => skipSet.has(item.name));
+  if (targets.length === 0) {
+    console.log('[release] All 5 packages were skipped via --skip; nothing to do.');
+    return;
+  }
+  console.log(`[release] Publishing ${targets.length} package(s) at v${version}: ${targets.map((t) => t.name).join(', ')}`);
+  if (skipped.length) console.log(`[release] Skipping: ${skipped.map((s) => s.name).join(', ')}`);
 
   if (!noGitChecks) {
     const dirty = capture('git', ['status', '--porcelain']).stdout.trim();
@@ -178,42 +198,56 @@ function realPublish({ skipCheck, noGitChecks, registry }) {
   if (whoami.status !== 0) fail('Not logged in to npm. Run `npm login` with an account that can publish to @weatherping first.');
   console.log(`[release] npm user: ${whoami.stdout.trim()}`);
 
-  preflightRegistry(version, registry);
+  preflightRegistry(version, registry, targets);
 
   if (!skipCheck) {
     console.log('\n[release] Running full gate: pnpm check');
     run('pnpm', ['check']);
   }
 
-  for (const item of RELEASE_PACKAGES) {
-    const publishArgs = ['--filter', item.name, 'publish', '--access', 'public', '--publish-wait-timeout', '120'];
+  // pnpm defaults publish-wait-timeout to 0 (no availability wait). Do not enable it by default:
+  // staged packages and CDN propagation are not immediately visible on registry.npmjs.org.
+  for (const item of targets) {
+    const publishArgs = ['--filter', item.name, 'publish', '--access', 'public', '--embed-readme'];
     if (noGitChecks) publishArgs.push('--no-git-checks');
     if (registry) publishArgs.push('--registry', registry);
     console.log(`\n[release] Publishing ${item.name}@${version}`);
-    run('pnpm', publishArgs);
+    try {
+      run('pnpm', publishArgs);
+    } catch (error) {
+      console.error(`\n[release] ${item.name} failed or was not confirmed by pnpm.`);
+      console.error('[release] Before retrying, check BOTH:');
+      console.error(`  1. Public registry: npm view ${item.name}@${version} version`);
+      console.error(`  2. Staged queue: https://www.npmjs.com/settings/${whoami.stdout.trim()}/staged-packages`);
+      console.error('[release] If it is already staged/published, re-running will fail with 409 — pass --skip <name> to upload only the remaining packages.');
+      throw error;
+    }
   }
 
-  console.log(`\n[release] All 5 packages published at v${version}.`);
-  console.log('[release] Verify on npm:');
-  for (const { name } of RELEASE_PACKAGES) console.log(`  npm view ${name}@${version} version`);
+  console.log(`\n[release] pnpm publish finished for ${targets.length} package(s) at v${version}.`);
+  console.log(`[release] If npm held any uploads in Staged Packages (common with 2FA accounts), approve them here with 2FA:`);
+  console.log(`  https://www.npmjs.com/settings/${whoami.stdout.trim()}/staged-packages`);
+  console.log('[release] Verify public availability after approval:');
+  for (const { name } of targets) console.log(`  npm view ${name}@${version} version`);
 }
 
 try {
   if (mode === 'pack') {
     packAll(valueOf('--out'));
   } else if (mode === 'dry-run') {
-    dryRun(hasFlag('--no-git-checks'));
+    dryRun(hasFlag('--no-git-checks'), parseSkipSet(valueOf('--skip')));
   } else if (mode === 'publish') {
     realPublish({
       skipCheck: hasFlag('--skip-check'),
       noGitChecks: hasFlag('--no-git-checks'),
       registry: valueOf('--registry'),
+      skipSet: parseSkipSet(valueOf('--skip')),
     });
   } else {
     console.log(`Usage:
   node scripts/release.mjs pack [--out <dir>]
-  node scripts/release.mjs dry-run [--no-git-checks]
-  node scripts/release.mjs publish [--skip-check] [--no-git-checks] [--registry <url>]`);
+  node scripts/release.mjs dry-run [--no-git-checks] [--skip <pkg1,pkg2>]
+  node scripts/release.mjs publish [--skip-check] [--no-git-checks] [--skip <pkg1,pkg2>] [--registry <url>]`);
     process.exitCode = mode ? 1 : 0;
   }
 } catch (error) {
