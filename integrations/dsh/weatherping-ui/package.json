@@ -43,6 +43,9 @@
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.js"
   },
+  "devDependencies": {
+    "react": "^19.3.1"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
